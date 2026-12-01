@@ -32,6 +32,7 @@ import {
   readLiveArtifactTools,
 } from "@t3tools/shared/liveArtifact.expbkt3";
 import { CurrentOrchestrationActorUserId } from "../orchestration-v2/forkActor.expbkt3.ts";
+import { managedToolyardActor } from "../toolyard/ToolyardIntegration.ts";
 import { liveArtifactCallTool, liveArtifactToolInfo } from "./LiveArtifactToolyard.expbkt3.ts";
 
 /** Reports stopped sessions without starting them; app views must not spend provider turns. */
@@ -142,7 +143,8 @@ const make = Effect.gen(function* () {
     if (item?.type !== "dynamic_tool" || app === undefined || !isLiveArtifactReference(app)) {
       return undefined;
     }
-    const viewer = (yield* CurrentOrchestrationActorUserId) ?? UserId.make("local-user");
+    // Only the local owner stands in for a missing Clerk user; anyone else may call nothing.
+    const viewer = managedToolyardActor(yield* CurrentOrchestrationActorUserId);
     return { viewer, tools: readLiveArtifactTools(item.input) };
   });
   // T3-CUSTOM(expbkt3): END
@@ -151,9 +153,9 @@ const make = Effect.gen(function* () {
     const artifact = yield* resolveLiveArtifact(input); // T3-CUSTOM(expbkt3)
     if (artifact !== undefined) {
       return yield* liveArtifactToolInfo(
-        artifact.viewer,
+        artifact.viewer ?? UserId.make("local-user"),
         input.name,
-        artifact.tools.includes(input.name),
+        artifact.viewer !== null && artifact.tools.includes(input.name),
       );
     }
     const resolved = yield* resolve(input);
@@ -171,13 +173,13 @@ const make = Effect.gen(function* () {
     // T3-CUSTOM(expbkt3): BEGIN the server enforces the agent's list and Toolyard's policy.
     const artifact = yield* resolveLiveArtifact(input);
     if (artifact !== undefined) {
-      const info = yield* liveArtifactToolInfo(
-        artifact.viewer,
-        input.name,
-        artifact.tools.includes(input.name),
-      );
+      const { viewer } = artifact;
+      if (viewer === null || !artifact.tools.includes(input.name)) {
+        return yield* fail(input.threadId, "tool-not-callable");
+      }
+      const info = yield* liveArtifactToolInfo(viewer, input.name, true);
       if (!info.callable) return yield* fail(input.threadId, "tool-not-callable");
-      return yield* liveArtifactCallTool(artifact.viewer, input.name, input.arguments);
+      return yield* liveArtifactCallTool(viewer, input.name, input.arguments);
     }
     // T3-CUSTOM(expbkt3): END
     const resolved = yield* resolve(input);

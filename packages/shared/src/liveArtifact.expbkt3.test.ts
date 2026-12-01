@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   injectLiveArtifactBridge,
+  isLiveArtifactQueryTool,
   LIVE_ARTIFACT_QUERY_TOOL,
   liveArtifactSqlIsRead,
   readLiveArtifactTools,
@@ -12,19 +13,28 @@ import { mcpAppFromToolItem } from "./toolOutput.ts";
 describe("liveArtifactSqlIsRead", () => {
   it("accepts one read statement", () => {
     expect(liveArtifactSqlIsRead("SELECT 1")).toBe(true);
-    expect(liveArtifactSqlIsRead("  -- top sellers\nwith t as (select 1) select * from t;")).toBe(
-      true,
-    );
-    expect(liveArtifactSqlIsRead("/* note */ DESCRIBE TABLE sales")).toBe(true);
+    expect(liveArtifactSqlIsRead("  with t as (select 1) select * from t;")).toBe(true);
+    expect(liveArtifactSqlIsRead("DESCRIBE TABLE sales")).toBe(true);
+    expect(liveArtifactSqlIsRead("SELECT 'a;b', 'it''s -- fine' FROM t")).toBe(true);
   });
 
-  it("refuses writes, several statements and non-strings", () => {
+  it("refuses writes, several statements, comments and non-strings", () => {
     expect(liveArtifactSqlIsRead("INSERT INTO wip.t SELECT 1")).toBe(false);
     expect(liveArtifactSqlIsRead("DROP TABLE wip.t")).toBe(false);
     expect(liveArtifactSqlIsRead("SELECT 1; DROP TABLE wip.t")).toBe(false);
     expect(liveArtifactSqlIsRead("-- SELECT\nCREATE VIEW wip.v AS SELECT 1")).toBe(false);
+    expect(
+      liveArtifactSqlIsRead("SELECT '/*'; CREATE OR REPLACE VIEW wip.x AS SELECT 1; SELECT '*/'"),
+    ).toBe(false);
+    expect(liveArtifactSqlIsRead("SELECT 1 # note")).toBe(false);
+    expect(liveArtifactSqlIsRead("SELECT 'open")).toBe(false);
     expect(liveArtifactSqlIsRead("")).toBe(false);
     expect(liveArtifactSqlIsRead(undefined)).toBe(false);
+  });
+
+  it("finds the query tool under other spellings", () => {
+    expect(isLiveArtifactQueryTool("bkcoreservices.run_readonly_query")).toBe(true);
+    expect(isLiveArtifactQueryTool("BkCoreServices.get-data-insight")).toBe(false);
   });
 });
 
@@ -32,7 +42,14 @@ describe("readLiveArtifactTools", () => {
   it("keeps unique Toolyard catalog names only", () => {
     expect(
       readLiveArtifactTools({
-        tools: [LIVE_ARTIFACT_QUERY_TOOL, LIVE_ARTIFACT_QUERY_TOOL, "no-server", 4, "A.b"],
+        tools: [
+          LIVE_ARTIFACT_QUERY_TOOL,
+          LIVE_ARTIFACT_QUERY_TOOL,
+          "no-server",
+          4,
+          "A.b",
+          "toolyard.tools_execute",
+        ],
       }),
     ).toEqual([LIVE_ARTIFACT_QUERY_TOOL, "A.b"]);
     expect(readLiveArtifactTools({ html: "<p>" })).toEqual([]);
@@ -63,6 +80,7 @@ describe("mcpAppFromToolItem for live artifacts", () => {
   it("ignores a card claimed by another tool", () => {
     expect(mcpAppFromToolItem({ toolName: "mcp__other__artifact_render", output })).toBe(undefined);
     expect(mcpAppFromToolItem({ toolName: "t3-code.html_render", output })).toBe(undefined);
+    expect(mcpAppFromToolItem({ toolName: "artifact_render", output })).toBe(undefined);
   });
 });
 

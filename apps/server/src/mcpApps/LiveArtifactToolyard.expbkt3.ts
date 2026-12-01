@@ -1,7 +1,7 @@
 // T3-CUSTOM(expbkt3): live artifact tool calls run on the viewer's own Toolyard connection.
 import type { McpAppCallToolResult, McpAppToolInfo, UserId } from "@t3tools/contracts";
 import {
-  LIVE_ARTIFACT_QUERY_TOOL,
+  isLiveArtifactQueryTool,
   liveArtifactSqlIsRead,
 } from "@t3tools/shared/liveArtifact.expbkt3";
 import * as Clock from "effect/Clock";
@@ -34,6 +34,8 @@ interface Connection {
 
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const isToolyardError = Schema.is(LiveArtifactToolyardError);
+// Request ids must not repeat within an MCP session, and sessions are shared by a viewer's calls.
+let nextRequestId = 1;
 const sessions = new Map<string, { readonly id: string | null; readonly expiresAt: number }>();
 const infos = new Map<string, { readonly info: McpAppToolInfo; readonly expiresAt: number }>();
 
@@ -81,11 +83,15 @@ const rpc = Effect.fn("LiveArtifactToolyard.rpc")(
     }
     const text = yield* response.text;
     if (text.length > MAX_RESULT_CHARS) return yield* refuse("The result is too large.");
+    // Each event's `data:` lines join with newlines to form one JSON message.
     const lines = (response.headers["content-type"] ?? "").includes("text/event-stream")
-      ? text
-          .split(/\r?\n/)
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).trim())
+      ? text.split(/\r?\n\r?\n/).flatMap((event) => {
+          const data = event
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).replace(/^ /, ""));
+          return data.length === 0 ? [] : [data.join("\n")];
+        })
       : [text];
     const messages = yield* Effect.forEach(lines, (line) =>
       decodeJson(line).pipe(Effect.orElseSucceed(() => undefined)),
@@ -109,12 +115,13 @@ const openSession = Effect.fn("LiveArtifactToolyard.openSession")(function* (
   connection: Connection,
   key: string,
 ) {
+  const id = nextRequestId++;
   const opened = yield* rpc(
     connection,
     null,
     {
       jsonrpc: "2.0",
-      id: 0,
+      id,
       method: "initialize",
       params: {
         protocolVersion: PROTOCOL_VERSION,
@@ -122,7 +129,7 @@ const openSession = Effect.fn("LiveArtifactToolyard.openSession")(function* (
         clientInfo: { name: "t3-live-artifact", version: "1" },
       },
     },
-    0,
+    id,
   );
   if (opened.status < 200 || opened.status >= 300) {
     return yield* refuse(`Toolyard returned HTTP ${opened.status}.`);
@@ -151,11 +158,12 @@ const callToolyard = Effect.fn("LiveArtifactToolyard.call")(function* (
     const cached = sessions.get(key);
     const session =
       cached !== undefined && cached.expiresAt > now ? cached : yield* openSession(connection, key);
+    const id = nextRequestId++;
     const reply = yield* rpc(
       connection,
       session.id,
-      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
-      1,
+      { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } },
+      id,
     );
     // An expired session answers 404 (or 400); open a new one once.
     if ((reply.status === 404 || reply.status === 400) && attempt === 0) {
@@ -163,6 +171,8 @@ const callToolyard = Effect.fn("LiveArtifactToolyard.call")(function* (
       continue;
     }
     if (reply.status < 200 || reply.status >= 300) {
+      // A rotated credential must not keep the old session.
+      if (reply.status === 401 || reply.status === 403) sessions.delete(key);
       return yield* refuse(`Toolyard returned HTTP ${reply.status}.`);
     }
     return reply.result;
@@ -199,7 +209,7 @@ export const liveArtifactToolInfo = Effect.fn("LiveArtifactToolyard.toolInfo")(f
 ) {
   const fallback: McpAppToolInfo = {
     callable: allowed,
-    readOnly: name === LIVE_ARTIFACT_QUERY_TOOL,
+    readOnly: isLiveArtifactQueryTool(name),
     title: name,
   };
   if (!allowed) return fallback;
@@ -217,7 +227,8 @@ export const liveArtifactToolInfo = Effect.fn("LiveArtifactToolyard.toolInfo")(f
     detail: "full",
     _reason: reasonFor(name),
   }).pipe(Effect.orElseSucceed(() => undefined));
-  if (result === undefined) return fallback;
+  // A lookup that failed cannot prove the tool is allowed for the viewer, so the call waits.
+  if (result === undefined) return { callable: false, readOnly: false, title: name };
   const value = yield* resultValue(result);
   const found =
     Predicate.isObject(value) && Array.isArray(value.results)
@@ -232,7 +243,7 @@ export const liveArtifactToolInfo = Effect.fn("LiveArtifactToolyard.toolInfo")(f
       : {
           callable: found.run !== "blocked",
           // The query tool also writes `wip`; callTool lets a page run only read statements.
-          readOnly: found.read_only === true || name === LIVE_ARTIFACT_QUERY_TOOL,
+          readOnly: found.read_only === true || isLiveArtifactQueryTool(name),
           title: name,
           tool: {
             name,
@@ -249,7 +260,7 @@ export const liveArtifactCallTool = Effect.fn("LiveArtifactToolyard.callTool")(f
   name: string,
   args: Record<string, unknown>,
 ) {
-  if (name === LIVE_ARTIFACT_QUERY_TOOL && !liveArtifactSqlIsRead(args.query)) {
+  if (isLiveArtifactQueryTool(name) && !liveArtifactSqlIsRead(args.query)) {
     return errorResult(
       "A live artifact may run only one read statement (SELECT, WITH, SHOW, DESCRIBE or EXPLAIN).",
     );

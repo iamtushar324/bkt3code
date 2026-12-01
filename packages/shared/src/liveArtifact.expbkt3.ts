@@ -19,9 +19,21 @@ export function isLiveArtifactReference(app: Pick<McpAppReference, "server" | "t
   return app.server === LIVE_ARTIFACT_SERVER && app.tool === LIVE_ARTIFACT_TOOL_NAME;
 }
 
+// Toolyard's own tools (tools_execute, executeToolCode) would reach every tool past the list.
 export function isLiveArtifactToolName(name: string): boolean {
-  return name.length <= MAX_TOOL_NAME_LENGTH && TOOL_NAME_PATTERN.test(name);
+  return (
+    name.length <= MAX_TOOL_NAME_LENGTH &&
+    TOOL_NAME_PATTERN.test(name) &&
+    !name.toLowerCase().startsWith("toolyard.")
+  );
 }
+
+/** The exact names the t3-code server's tool has under each provider. */
+export const LIVE_ARTIFACT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "mcp__t3-code__artifact_render",
+  "t3-code.artifact_render",
+  "t3-code-direct.artifact_render",
+]);
 
 /** The Toolyard tools a page may call, read from the `artifact_render` call that made it. */
 export function readLiveArtifactTools(input: unknown): ReadonlyArray<string> {
@@ -40,15 +52,34 @@ export function readLiveArtifactTools(input: unknown): ReadonlyArray<string> {
 export const LIVE_ARTIFACT_QUERY_TOOL = "BkCoreServices.run-readonly-query";
 const READ_STATEMENT = /^(?:select|with|show|describe|desc|explain)\b/i;
 
-/** True when the SQL is one read statement. Comments are stripped before the first keyword. */
+/** Matches the query tool under any spelling Toolyard may accept (case, `-` or `_`). */
+export function isLiveArtifactQueryTool(name: string): boolean {
+  return name.toLowerCase().replace(/_/g, "-") === LIVE_ARTIFACT_QUERY_TOOL.toLowerCase();
+}
+
+/**
+ * True when the SQL is one read statement with no comments. Quoted text is skipped, so a `;`
+ * or comment marker inside a string neither hides a second statement nor refuses the query.
+ */
 export function liveArtifactSqlIsRead(query: unknown): boolean {
   if (typeof query !== "string") return false;
-  const stripped = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/--[^\n]*/g, " ")
-    .trim()
-    .replace(/;\s*$/, "");
-  return stripped !== "" && !stripped.includes(";") && READ_STATEMENT.test(stripped);
+  const sql = query.trim().replace(/;\s*$/, "");
+  let quote: string | null = null;
+  for (let index = 0; index < sql.length; index += 1) {
+    const char = sql[index]!;
+    if (quote !== null) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      continue;
+    }
+    const pair = sql.slice(index, index + 2);
+    if (char === ";" || char === "#" || pair === "--" || pair === "/*") return false;
+  }
+  return quote === null && READ_STATEMENT.test(sql);
 }
 
 /**
@@ -85,7 +116,7 @@ ready.then(function(){size();if(window.ResizeObserver){var o=new ResizeObserver(
 
 /** Puts the bridge first in the document, ahead of the page's own scripts. */
 export function injectLiveArtifactBridge(html: string): string {
-  const doctype = /^﻿?\s*<!doctype[^>]*>/i.exec(html);
+  const doctype = /^\uFEFF?\s*<!doctype[^>]*>/i.exec(html);
   return doctype
     ? `${doctype[0]}${BRIDGE_SCRIPT}${html.slice(doctype[0].length)}`
     : `<!doctype html>${BRIDGE_SCRIPT}${html}`;
