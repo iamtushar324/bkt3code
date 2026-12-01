@@ -10,6 +10,7 @@ import {
   type OrchestrationV2AppThread,
   type ThreadId,
   type TurnItemId,
+  UserId, // T3-CUSTOM(expbkt3): live artifacts run as the viewer.
 } from "@t3tools/contracts";
 import { mcpAppToolCallableByApp, type McpAppReference } from "@t3tools/shared/mcpApp";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
@@ -25,6 +26,13 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
+// T3-CUSTOM(expbkt3): live artifacts.
+import {
+  isLiveArtifactReference,
+  readLiveArtifactTools,
+} from "@t3tools/shared/liveArtifact.expbkt3";
+import { CurrentOrchestrationActorUserId } from "../orchestration-v2/forkActor.expbkt3.ts";
+import { liveArtifactCallTool, liveArtifactToolInfo } from "./LiveArtifactToolyard.expbkt3.ts";
 
 /** Reports stopped sessions without starting them; app views must not spend provider turns. */
 export class McpAppRequests extends Context.Service<
@@ -122,7 +130,32 @@ const make = Effect.gen(function* () {
     return tools.find((tool) => tool.name === name);
   });
 
+  // T3-CUSTOM(expbkt3): BEGIN live artifacts call the viewer's Toolyard tools, not the provider.
+  const resolveLiveArtifact = Effect.fn("McpAppRequests.resolveLiveArtifact")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly itemId: TurnItemId;
+  }) {
+    const item = yield* orchestrator
+      .getTurnItem({ threadId: input.threadId, itemId: input.itemId })
+      .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause)));
+    const app = item?.type === "dynamic_tool" ? mcpAppFromToolItem(item) : undefined;
+    if (item?.type !== "dynamic_tool" || app === undefined || !isLiveArtifactReference(app)) {
+      return undefined;
+    }
+    const viewer = (yield* CurrentOrchestrationActorUserId) ?? UserId.make("local-user");
+    return { viewer, tools: readLiveArtifactTools(item.input) };
+  });
+  // T3-CUSTOM(expbkt3): END
+
   const toolInfo = Effect.fn("McpAppRequests.toolInfo")(function* (input: McpAppToolInfoInput) {
+    const artifact = yield* resolveLiveArtifact(input); // T3-CUSTOM(expbkt3)
+    if (artifact !== undefined) {
+      return yield* liveArtifactToolInfo(
+        artifact.viewer,
+        input.name,
+        artifact.tools.includes(input.name),
+      );
+    }
     const resolved = yield* resolve(input);
     const tool = yield* findTool(input.threadId, resolved, input.name);
     const title = tool === undefined ? undefined : toolTitle(tool);
@@ -135,6 +168,18 @@ const make = Effect.gen(function* () {
   });
 
   const callTool = Effect.fn("McpAppRequests.callTool")(function* (input: McpAppCallToolInput) {
+    // T3-CUSTOM(expbkt3): BEGIN the server enforces the agent's list and Toolyard's policy.
+    const artifact = yield* resolveLiveArtifact(input);
+    if (artifact !== undefined) {
+      const info = yield* liveArtifactToolInfo(
+        artifact.viewer,
+        input.name,
+        artifact.tools.includes(input.name),
+      );
+      if (!info.callable) return yield* fail(input.threadId, "tool-not-callable");
+      return yield* liveArtifactCallTool(artifact.viewer, input.name, input.arguments);
+    }
+    // T3-CUSTOM(expbkt3): END
     const resolved = yield* resolve(input);
     // Enforce hidden-tool restrictions server-side; client checks cannot enforce the spec.
     const tool = yield* findTool(input.threadId, resolved, input.name);
@@ -154,6 +199,10 @@ const make = Effect.gen(function* () {
   const readResource = Effect.fn("McpAppRequests.readResource")(function* (
     input: McpAppReadResourceInput,
   ) {
+    // T3-CUSTOM(expbkt3): a live artifact has no MCP server resources.
+    if ((yield* resolveLiveArtifact(input)) !== undefined) {
+      return yield* fail(input.threadId, "provider-unsupported");
+    }
     const resolved = yield* resolve(input);
     return yield* resolved.mcpApps
       .readResource({

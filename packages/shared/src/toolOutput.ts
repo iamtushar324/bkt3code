@@ -16,6 +16,8 @@ import {
   type McpAppReference,
 } from "./mcpApp.ts";
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+// T3-CUSTOM(expbkt3): live artifact cards.
+import { isLiveArtifactReference, LIVE_ARTIFACT_TOOL_NAME } from "./liveArtifact.expbkt3.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -281,7 +283,10 @@ export function mcpAppFromToolItem(item: {
   const app = compactDynamicToolOutput(item.output)?.[MCP_APP_OUTPUT_KEY];
   return app !== undefined &&
     (item.toolName === `${app.server}.${app.tool}` ||
-      item.toolName === claudeMcpToolName(app.server, app.tool))
+      item.toolName === claudeMcpToolName(app.server, app.tool) ||
+      // T3-CUSTOM(expbkt3): live artifacts come from t3-code under every provider's name for it.
+      (isLiveArtifactReference(app) &&
+        resolveT3McpToolId(item.toolName) === LIVE_ARTIFACT_TOOL_NAME))
     ? app
     : undefined;
 }

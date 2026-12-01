@@ -623,6 +623,10 @@
       "types": "./src/mcpApp.ts",
       "import": "./src/mcpApp.ts"
     },
+    "./liveArtifact.expbkt3": {
+      "types": "./src/liveArtifact.expbkt3.ts",
+      "import": "./src/liveArtifact.expbkt3.ts"
+    },
     "./atomicWrite": {
       "types": "./src/atomicWrite.ts",
       "import": "./src/atomicWrite.ts"
