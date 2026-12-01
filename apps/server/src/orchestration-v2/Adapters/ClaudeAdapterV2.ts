@@ -1,3 +1,5 @@
+// T3-CUSTOM(expbkt3): live artifact cards come from t3-code.
+import { LIVE_ARTIFACT_TOOL_NAME } from "@t3tools/shared/liveArtifact.expbkt3";
 // T3-CUSTOM(expbkt3): account policies consume native SDK rate-limit frames.
 import { EventId } from "@t3tools/contracts";
 import { emitForkProviderEvent } from "../../provider/ForkProviderSessions.expbkt3.ts";
@@ -12387,7 +12389,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               toolResult,
               output:
                 appOutput ??
-                (toolCall.toolName.startsWith("mcp__") ? withoutForgedMcpApp(output) : output),
+                // T3-CUSTOM(expbkt3): t3-code itself writes the live artifact card.
+                (toolCall.toolName.startsWith("mcp__") &&
+                toolCall.toolName !== `mcp__t3-code__${LIVE_ARTIFACT_TOOL_NAME}`
+                  ? withoutForgedMcpApp(output)
+                  : output),
               completedAt: yield* DateTime.now,
             });
             // Subagents write to the session's shared task store, so their

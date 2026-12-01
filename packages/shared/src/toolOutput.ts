@@ -16,6 +16,8 @@ import {
   type McpAppReference,
 } from "./mcpApp.ts";
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+// T3-CUSTOM(expbkt3): live artifact cards.
+import { isLiveArtifactReference, LIVE_ARTIFACT_TOOL_NAMES } from "./liveArtifact.expbkt3.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -279,11 +281,18 @@ export function mcpAppFromToolItem(item: {
   readonly output?: unknown;
 }): McpAppReference | undefined {
   const app = compactDynamicToolOutput(item.output)?.[MCP_APP_OUTPUT_KEY];
+  // T3-CUSTOM(expbkt3): BEGIN live artifacts come from t3-code under every provider's name for it.
+  const liveArtifact =
+    app !== undefined &&
+    isLiveArtifactReference(app) &&
+    LIVE_ARTIFACT_TOOL_NAMES.has(item.toolName ?? "");
   return app !== undefined &&
     (item.toolName === `${app.server}.${app.tool}` ||
-      item.toolName === claudeMcpToolName(app.server, app.tool))
+      item.toolName === claudeMcpToolName(app.server, app.tool) ||
+      liveArtifact)
     ? app
     : undefined;
+  // T3-CUSTOM(expbkt3): END
 }
 
 // A superset of every needle below, so most outputs are rejected by this single scan.

@@ -3475,13 +3475,16 @@ export const layerWsRpc = (
             };
           }),
         // T3-CUSTOM(expbkt3): BEGIN an app runs in its thread's session, so it needs thread access.
+        // Live artifact calls run as the viewer, so the viewer travels with them.
         [WS_METHODS.mcpAppsCallTool]: (input) =>
           requireMcpAppThreadAccess(input.threadId).pipe(
             Effect.andThen(mcpAppRequests.callTool(input)),
+            Effect.provideService(CurrentOrchestrationActorUserId, actorUserId),
           ),
         [WS_METHODS.mcpAppsToolInfo]: (input) =>
           requireMcpAppThreadAccess(input.threadId).pipe(
             Effect.andThen(mcpAppRequests.toolInfo(input)),
+            Effect.provideService(CurrentOrchestrationActorUserId, actorUserId),
           ),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) =>
           requireMcpAppThreadAccess(input.threadId).pipe(
