@@ -281,14 +281,18 @@ export function mcpAppFromToolItem(item: {
   readonly output?: unknown;
 }): McpAppReference | undefined {
   const app = compactDynamicToolOutput(item.output)?.[MCP_APP_OUTPUT_KEY];
+  // T3-CUSTOM(expbkt3): BEGIN live artifacts come from t3-code under every provider's name for it.
+  const liveArtifact =
+    app !== undefined &&
+    isLiveArtifactReference(app) &&
+    resolveT3McpToolId(item.toolName) === LIVE_ARTIFACT_TOOL_NAME;
   return app !== undefined &&
     (item.toolName === `${app.server}.${app.tool}` ||
       item.toolName === claudeMcpToolName(app.server, app.tool) ||
-      // T3-CUSTOM(expbkt3): live artifacts come from t3-code under every provider's name for it.
-      (isLiveArtifactReference(app) &&
-        resolveT3McpToolId(item.toolName) === LIVE_ARTIFACT_TOOL_NAME))
+      liveArtifact)
     ? app
     : undefined;
+  // T3-CUSTOM(expbkt3): END
 }
 
 // A superset of every needle below, so most outputs are rejected by this single scan.
