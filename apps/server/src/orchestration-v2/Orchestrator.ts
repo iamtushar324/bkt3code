@@ -1291,6 +1291,22 @@ function withoutSection({ section: _, ...stamp }: MonitorPullRequestStamp) {
   return stamp;
 }
 
+// T3-CUSTOM(expbkt3): events whose payload is the whole thread, owner and members included.
+type ThreadSnapshotEvent = Extract<
+  OrchestrationV2DomainEvent,
+  { readonly payload: OrchestrationV2AppThread }
+>;
+const isThreadSnapshotEvent = (event: OrchestrationV2DomainEvent): event is ThreadSnapshotEvent =>
+  event.type !== "thread.created" &&
+  event.type.startsWith("thread.") &&
+  "payload" in event &&
+  typeof event.payload === "object" &&
+  event.payload !== null &&
+  "lineage" in event.payload &&
+  "projectId" in event.payload &&
+  "id" in event.payload &&
+  event.payload.id === event.threadId;
+
 function queuedRunCancellationEvents(
   projection: Pick<OrchestrationV2ThreadProjection, "nodes" | "attempts">,
   run: OrchestrationV2Run,
@@ -17246,6 +17262,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       } satisfies OrchestratorV2DispatchResult;
     }
     const acceptedAt = plan.events.at(-1)?.occurredAt ?? (yield* DateTime.now);
+    // T3-CUSTOM(expbkt3): the owner and members stamped on each thread this command creates.
+    const createdAccess = new Map<
+      ThreadId,
+      Pick<OrchestrationV2AppThread, "ownerUserId" | "memberUserIds">
+    >();
     const committed = yield* eventSink
       .commitCommand({
         commandId: command.commandId,
@@ -17279,20 +17300,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     : undefined;
                 const owner =
                   actorUserId ?? event.payload.ownerUserId ?? parent?.ownerUserId ?? null;
+                const access = {
+                  ownerUserId: owner,
+                  memberUserIds: [
+                    ...new Set([
+                      ...(owner === null ? [] : [owner]),
+                      ...(parent?.memberUserIds ?? []),
+                      ...(event.payload.memberUserIds ?? []),
+                    ]),
+                  ],
+                };
+                createdAccess.set(event.payload.id, access);
                 return {
                   ...event,
                   ...(actorUserId === null ? {} : { actorUserId }),
-                  payload: {
-                    ...event.payload,
-                    ownerUserId: owner,
-                    memberUserIds: [
-                      ...new Set([
-                        ...(owner === null ? [] : [owner]),
-                        ...(parent?.memberUserIds ?? []),
-                        ...(event.payload.memberUserIds ?? []),
-                      ]),
-                    ],
-                  },
+                  payload: { ...event.payload, ...access },
+                };
+              }
+              // Later thread snapshots in this command were planned before the owner was set, so
+              // committing them as planned would clear the owner the created event just recorded.
+              const access = createdAccess.get(event.threadId);
+              if (access !== undefined && isThreadSnapshotEvent(event)) {
+                return {
+                  ...event,
+                  ...(actorUserId === null ? {} : { actorUserId }),
+                  payload: { ...event.payload, ...access },
                 };
               }
               if (event.type === "message.updated" && event.payload.role === "user") {
