@@ -201,12 +201,44 @@ const errorResult = (text: string): McpAppCallToolResult => ({
   isError: true,
 });
 
+/** Looks a tool up in the viewer's Toolyard catalog: the entry, or why the lookup failed. */
+const lookupTool = Effect.fn("LiveArtifactToolyard.lookup")(function* (
+  connection: Connection,
+  userId: UserId,
+  name: string,
+) {
+  const result = yield* callToolyard(connection, userId, "tools_search", {
+    query: `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+    mode: "regex",
+    limit: 1,
+    detail: "full",
+    _reason: reasonFor(name),
+  }).pipe(
+    Effect.map((value) => ({ result: value, error: undefined })),
+    Effect.catchTags({
+      LiveArtifactToolyardError: (error) =>
+        Effect.succeed({ result: undefined, error: error.detail }),
+    }),
+  );
+  if (result.error !== undefined) return { found: undefined, error: result.error };
+  const value = yield* resultValue(result.result);
+  const found =
+    Predicate.isObject(value) && Array.isArray(value.results)
+      ? value.results.find(
+          (entry): entry is Record<string, unknown> =>
+            Predicate.isObject(entry) && entry.name === name,
+        )
+      : undefined;
+  return { found, error: undefined };
+});
+
 /** The page may call only tools the agent listed, and Toolyard must not block them for the viewer. */
 export const liveArtifactToolInfo = Effect.fn("LiveArtifactToolyard.toolInfo")(function* (
   userId: UserId,
   name: string,
   allowed: boolean,
 ) {
+  // A tool that is not known to be read-only asks the viewer before each call.
   const fallback: McpAppToolInfo = {
     callable: allowed,
     readOnly: isLiveArtifactQueryTool(name),
@@ -220,23 +252,10 @@ export const liveArtifactToolInfo = Effect.fn("LiveArtifactToolyard.toolInfo")(f
   const connection = yield* connectionFor(userId);
   // Without a connection the call itself explains what is missing.
   if (connection === undefined) return fallback;
-  const result = yield* callToolyard(connection, userId, "tools_search", {
-    query: `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-    mode: "regex",
-    limit: 1,
-    detail: "full",
-    _reason: reasonFor(name),
-  }).pipe(Effect.orElseSucceed(() => undefined));
-  // A lookup that failed cannot prove the tool is allowed for the viewer, so the call waits.
-  if (result === undefined) return { callable: false, readOnly: false, title: name };
-  const value = yield* resultValue(result);
-  const found =
-    Predicate.isObject(value) && Array.isArray(value.results)
-      ? value.results.find(
-          (entry): entry is Record<string, unknown> =>
-            Predicate.isObject(entry) && entry.name === name,
-        )
-      : undefined;
+  const { found, error } = yield* lookupTool(connection, userId, name);
+  // A failed lookup lets the call reach Toolyard, which enforces its own policy and explains the
+  // failure to the page; a tool not known to be read-only still asks the viewer first.
+  if (error !== undefined) return fallback;
   const info: McpAppToolInfo =
     found === undefined
       ? { callable: false, readOnly: false, title: name }
@@ -292,4 +311,79 @@ export const liveArtifactCallTool = Effect.fn("LiveArtifactToolyard.callTool")(f
       LiveArtifactToolyardError: (error) => Effect.succeed(errorResult(error.detail)),
     }),
   );
+});
+
+export interface LiveArtifactCheck {
+  readonly tool: string;
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
+const MAX_CHECK_DETAIL = 1_500;
+const clip = (text: string) =>
+  text.length > MAX_CHECK_DETAIL ? `${text.slice(0, MAX_CHECK_DETAIL)}…` : text;
+
+/**
+ * Runs what the page will run, as the given user, so the agent learns whether the card works
+ * before it says so: each listed tool is looked up, and each read-only probe call is made.
+ */
+export const liveArtifactCheck = Effect.fn("LiveArtifactToolyard.check")(function* (
+  userId: UserId | null,
+  tools: ReadonlyArray<string>,
+  probes: ReadonlyArray<{ readonly tool: string; readonly arguments: Record<string, unknown> }>,
+) {
+  if (userId === null) {
+    return [
+      { tool: "*", ok: false, detail: "Not checked: this thread has no owner to run as." },
+    ] satisfies ReadonlyArray<LiveArtifactCheck>;
+  }
+  const connection = yield* connectionFor(userId);
+  if (connection === undefined) {
+    return [
+      {
+        tool: "*",
+        ok: false,
+        detail: "Not checked: the thread owner has no Toolyard connection on this T3 server.",
+      },
+    ] satisfies ReadonlyArray<LiveArtifactCheck>;
+  }
+  const lookups = yield* Effect.forEach(tools, (name) =>
+    lookupTool(connection, userId, name).pipe(Effect.map((lookup) => ({ name, ...lookup }))),
+  );
+  const toolChecks = lookups.map(({ name, found, error }): LiveArtifactCheck => {
+    if (error !== undefined) return { tool: name, ok: false, detail: `Lookup failed: ${error}` };
+    if (found === undefined)
+      return { tool: name, ok: false, detail: "Not in the Toolyard catalog for this user." };
+    if (found.run === "blocked")
+      return { tool: name, ok: false, detail: "Toolyard blocks this tool for this user." };
+    return { tool: name, ok: true, detail: `Callable (run: ${String(found.run)}).` };
+  });
+  const probeChecks = yield* Effect.forEach(probes, (probe) =>
+    Effect.gen(function* () {
+      const lookup = lookups.find((entry) => entry.name === probe.tool);
+      if (lookup === undefined)
+        return { tool: probe.tool, ok: false, detail: "Not run: the tool is not in tools." };
+      const readOnly = lookup.found?.read_only === true || isLiveArtifactQueryTool(probe.tool);
+      if (!readOnly)
+        return {
+          tool: probe.tool,
+          ok: false,
+          detail: "Not run: only read-only calls are checked.",
+        };
+      const result = yield* liveArtifactCallTool(userId, probe.tool, probe.arguments);
+      const text = result.content
+        .flatMap((block) =>
+          Predicate.isObject(block) && block.type === "text" && typeof block.text === "string"
+            ? [block.text]
+            : [],
+        )
+        .join("\n");
+      return {
+        tool: probe.tool,
+        ok: result.isError !== true,
+        detail: clip(text || "(no text result)"),
+      } satisfies LiveArtifactCheck;
+    }),
+  );
+  return [...toolChecks, ...probeChecks];
 });

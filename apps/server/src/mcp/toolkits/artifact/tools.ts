@@ -37,6 +37,7 @@ The page runs sandboxed. Before your scripts run, \`window.t3\` is ready:
 - \`await t3.query(sql, database = "clickhouse")\` runs one read-only SQL statement (SELECT/WITH/SHOW/DESCRIBE/EXPLAIN) through ${LIVE_ARTIFACT_QUERY_TOOL} and returns its rows. List "${LIVE_ARTIFACT_QUERY_TOOL}" in \`tools\` to use it.
 - \`await t3.call(name, args)\` calls a Toolyard tool by its catalog name (from tools_search, e.g. "BkCoreServices.get-data-insight") and returns its parsed result; \`t3.callTool\` returns the raw MCP result. Only tools listed in \`tools\` can be called. A tool that is not read-only asks the viewer to confirm each call.
 - \`t3.sendMessage(text)\` sends a message to this thread as the viewer; \`t3.setModelContext(text)\` tells you what the viewer selected; \`t3.openLink(url)\`.
+Before the card is saved, each tool in \`tools\` is looked up as you, and each call in \`checks\` runs as you (read-only calls only); the result lists every check. Put the page's first read calls in \`checks\`, with the exact arguments the page sends (for t3.query: {tool: "${LIVE_ARTIFACT_QUERY_TOOL}", arguments: {database: "clickhouse", query}}). Tell the reader the card works only when every check passed; otherwise fix the page or report the failing check.
 Calls run as the viewer, so each viewer sees only data they may read. Show a loading and an error state for every call. Style with the host CSS variables (--color-background-primary, --color-text-primary, --color-text-secondary, --color-border-primary, --font-sans, --font-mono); they follow light and dark mode. The frame follows the page height. Scripts and styles from cdnjs.cloudflare.com, cdn.jsdelivr.net and unpkg.com load by default; other fetch() targets must be listed in connectDomains.`;
 
 export const ArtifactRenderTool = Tool.make(LIVE_ARTIFACT_TOOL_NAME, {
@@ -56,10 +57,23 @@ export const ArtifactRenderTool = Tool.make(LIVE_ARTIFACT_TOOL_NAME, {
     ),
     connectDomains: Schema.optional(Origins),
     resourceDomains: Schema.optional(Origins),
+    checks: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          tool: Schema.String,
+          arguments: Schema.Record(Schema.String, Schema.Unknown),
+        }),
+      )
+        .check(Schema.isMaxLength(5))
+        .annotate({ description: "Read-only calls to run as you before the card is saved." }),
+    ),
   }),
   success: Schema.Struct({
     t3McpApp: ArtifactAppReference,
     message: Schema.String,
+    checks: Schema.Array(
+      Schema.Struct({ tool: Schema.String, ok: Schema.Boolean, detail: Schema.String }),
+    ),
   }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
