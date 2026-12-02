@@ -3080,6 +3080,10 @@ export const layerWsRpc = (
                         commandId: input.commandId,
                         projectId: input.projectId,
                         message: "Failed to launch thread",
+                        // T3-CUSTOM(expbkt3): a refused new-thread id is retried under a fresh one.
+                        ...(cause.threadUnavailable === true && input.reuseExistingThread !== true
+                          ? { bootstrapThreadDisposition: "deleted" as const }
+                          : {}),
                         cause,
                       }),
                     ServerRuntimeStartupError: (cause) =>

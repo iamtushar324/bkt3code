@@ -177,6 +177,8 @@ export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
     commandId: CommandId,
     projectId: ProjectId,
     threadId: Schema.optional(ThreadId),
+    // T3-CUSTOM(expbkt3): the thread id exists but this actor may not use it.
+    threadUnavailable: Schema.optional(Schema.Boolean),
     cause: Schema.Defect(),
   },
 ) {
@@ -1389,7 +1391,14 @@ const make = Effect.gen(function* () {
           (shell === null && !allowAbsent) ||
           (shell !== null && !isOwnerOrMember(shell, actorUserId))
         )
-          return yield* mapError(input, "create-thread", threadId)("Thread not found.");
+          return yield* new ThreadLaunchError({
+            operation: "create-thread",
+            commandId: input.commandId,
+            projectId: input.projectId,
+            threadId,
+            threadUnavailable: true,
+            cause: "Thread not found.",
+          });
       });
       yield* ProjectCloneTracker.rejectCommandsDuringClone(cloneTracker, {
         type: "thread.create",

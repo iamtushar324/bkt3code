@@ -4549,6 +4549,8 @@ export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<Orchest
     commandId: CommandId,
     projectId: ProjectId,
     message: Schema.String,
+    // T3-CUSTOM(expbkt3): the client's proposed thread id cannot be used; its draft needs a new one.
+    bootstrapThreadDisposition: Schema.optional(Schema.Literal("deleted")),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
