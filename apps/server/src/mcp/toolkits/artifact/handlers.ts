@@ -2,6 +2,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import {
   injectLiveArtifactBridge,
+  readLiveArtifactTools,
   LIVE_ARTIFACT_RESOURCE_URI,
   LIVE_ARTIFACT_SERVER,
   LIVE_ARTIFACT_TOOL_NAME,
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import * as ServerConfig from "../../../config.ts";
+import { liveArtifactCheck } from "../../../mcpApps/LiveArtifactToolyard.expbkt3.ts";
 import { snapshotMcpApp } from "../../../mcpApps/McpAppSnapshot.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -100,10 +102,21 @@ const handlers = {
         ),
       );
       if (reference === undefined) return yield* invalid("The page is empty or larger than 5 MB.");
+      const { caller } = yield* loadCaller();
+      const checks = yield* liveArtifactCheck(
+        caller?.ownerUserId ?? null,
+        readLiveArtifactTools(input),
+        input.checks ?? [],
+      );
+      const failed = checks.filter((check) => !check.ok).length;
       return {
         t3McpApp: reference,
         message:
+          (failed === 0
+            ? "Every check passed. "
+            : `${failed} check(s) failed: fix the page and call artifact_render again, or tell the reader what fails. `) +
           "Shown to the reader as a live card above your reply. Don't describe the page; reply with only what it doesn't already say.",
+        checks,
       };
     }),
   ),
