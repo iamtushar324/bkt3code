@@ -365,7 +365,11 @@ export const liveArtifactCheck = Effect.fn("LiveArtifactToolyard.check")(functio
         return { tool: probe.tool, ok: false, detail: "Not run: the tool is not in tools." };
       const readOnly = lookup.found?.read_only === true || isLiveArtifactQueryTool(probe.tool);
       if (!readOnly)
-        return { tool: probe.tool, ok: false, detail: "Not run: only read-only calls are checked." };
+        return {
+          tool: probe.tool,
+          ok: false,
+          detail: "Not run: only read-only calls are checked.",
+        };
       const result = yield* liveArtifactCallTool(userId, probe.tool, probe.arguments);
       const text = result.content
         .flatMap((block) =>
