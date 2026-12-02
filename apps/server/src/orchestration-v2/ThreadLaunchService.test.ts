@@ -433,6 +433,26 @@ it.effect(
   },
 );
 
+// T3-CUSTOM(expbkt3): later thread snapshots in the create command must keep the launcher as owner.
+it.effect("keeps the launcher as owner when the launch carries a first message", () => {
+  const harness = makeHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const owner = UserId.make("message-launch-owner");
+    const launched = yield* launches
+      .launch(
+        launchInput({
+          command: "launch:owner-message",
+          thread: "thread:owner-message",
+          message: "hi",
+        }),
+      )
+      .pipe(Effect.provideService(CurrentOrchestrationActorUserId, owner));
+    assert.equal(launched.projection.thread.ownerUserId, owner);
+    assert.include(launched.projection.thread.memberUserIds ?? [], owner);
+  }).pipe(Effect.provide(harness.layer));
+});
+
 // T3-CUSTOM(expbkt3): sharing a project never grants another operator access through a launch receipt.
 it.effect(
   "rejects another user's receipt replay and empty-thread reuse before returning its projection",
