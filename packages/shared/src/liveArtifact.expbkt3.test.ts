@@ -49,6 +49,8 @@ describe("readLiveArtifactTools", () => {
           4,
           "A.b",
           "toolyard.tools_execute",
+          "tools.execute",
+          "Inbox.request",
         ],
       }),
     ).toEqual([LIVE_ARTIFACT_QUERY_TOOL, "A.b"]);
