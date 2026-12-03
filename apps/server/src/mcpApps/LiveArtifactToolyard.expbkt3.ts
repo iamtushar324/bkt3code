@@ -36,7 +36,22 @@ const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const isToolyardError = Schema.is(LiveArtifactToolyardError);
 // Request ids must not repeat within an MCP session, and sessions are shared by a viewer's calls.
 let nextRequestId = 1;
-const sessions = new Map<string, { readonly id: string | null; readonly expiresAt: number }>();
+/** A tool as the endpoint's tools/list names it. */
+interface ListedTool {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: unknown;
+  readonly readOnly: boolean;
+}
+interface Session {
+  readonly id: string | null;
+  readonly expiresAt: number;
+  // Keyed by toolKey: endpoints spell names with "." or "_" (tools.search, tools_search).
+  readonly tools: ReadonlyMap<string, ListedTool>;
+}
+const sessions = new Map<string, Session>();
+const MAX_LIST_PAGES = 10;
+const toolKey = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, "_").toLowerCase();
 const infos = new Map<string, { readonly info: McpAppToolInfo; readonly expiresAt: number }>();
 
 const remember = <V>(cache: Map<string, V>, key: string, value: V) => {
@@ -140,10 +155,55 @@ const openSession = Effect.fn("LiveArtifactToolyard.openSession")(function* (
     { jsonrpc: "2.0", method: "notifications/initialized" },
     null,
   );
+  // Read the endpoint's own tool names: a Toolyard endpoint may list its meta tools under
+  // another spelling, or list the user's tools directly.
+  const tools = new Map<string, ListedTool>();
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const listId = nextRequestId++;
+    const listed = yield* rpc(
+      connection,
+      opened.session,
+      {
+        jsonrpc: "2.0",
+        id: listId,
+        method: "tools/list",
+        params: cursor === undefined ? {} : { cursor },
+      },
+      listId,
+    );
+    const result = listed.result;
+    if (!Predicate.isObject(result) || !Array.isArray(result.tools)) break;
+    for (const tool of result.tools) {
+      if (!Predicate.isObject(tool) || typeof tool.name !== "string") continue;
+      const annotations = Predicate.isObject(tool.annotations) ? tool.annotations : {};
+      tools.set(toolKey(tool.name), {
+        name: tool.name,
+        ...(typeof tool.description === "string" ? { description: tool.description } : {}),
+        inputSchema: tool.inputSchema,
+        readOnly: annotations.readOnlyHint === true,
+      });
+    }
+    if (typeof result.nextCursor !== "string" || result.nextCursor === "") break;
+    cursor = result.nextCursor;
+  }
   const now = yield* Clock.currentTimeMillis;
-  const session = { id: opened.session, expiresAt: now + SESSION_TTL_MS };
+  const session: Session = { id: opened.session, expiresAt: now + SESSION_TTL_MS, tools };
   remember(sessions, key, session);
   return session;
+});
+
+/** The open session for this user and endpoint, opening one when none is live. */
+const sessionFor = Effect.fn("LiveArtifactToolyard.session")(function* (
+  connection: Connection,
+  userId: UserId,
+) {
+  const key = `${userId}\n${connection.url}`;
+  const now = yield* Clock.currentTimeMillis;
+  const cached = sessions.get(key);
+  return cached !== undefined && cached.expiresAt > now
+    ? cached
+    : yield* openSession(connection, key);
 });
 
 const callToolyard = Effect.fn("LiveArtifactToolyard.call")(function* (
@@ -154,15 +214,19 @@ const callToolyard = Effect.fn("LiveArtifactToolyard.call")(function* (
 ) {
   const key = `${userId}\n${connection.url}`;
   for (const attempt of [0, 1]) {
-    const now = yield* Clock.currentTimeMillis;
-    const cached = sessions.get(key);
-    const session =
-      cached !== undefined && cached.expiresAt > now ? cached : yield* openSession(connection, key);
+    const session = yield* sessionFor(connection, userId);
+    // Call the tool by the name this endpoint lists for it.
+    const listedName = session.tools.get(toolKey(name))?.name ?? name;
     const id = nextRequestId++;
     const reply = yield* rpc(
       connection,
       session.id,
-      { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } },
+      {
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: listedName, arguments: args },
+      },
       id,
     );
     // An expired session answers 404 (or 400); open a new one once.
@@ -207,6 +271,29 @@ const lookupTool = Effect.fn("LiveArtifactToolyard.lookup")(function* (
   userId: UserId,
   name: string,
 ) {
+  // An endpoint that lists the user's tools directly describes the tool itself.
+  const listing = yield* sessionFor(connection, userId).pipe(
+    Effect.map((session) => ({ tools: session.tools, error: undefined })),
+    Effect.catchTags({
+      LiveArtifactToolyardError: (error) =>
+        Effect.succeed({ tools: undefined, error: error.detail }),
+    }),
+  );
+  if (listing.error !== undefined) return { found: undefined, error: listing.error };
+  const direct = listing.tools?.get(toolKey(name));
+  if (direct !== undefined) {
+    const found: Record<string, unknown> = {
+      name,
+      run: "now",
+      read_only: direct.readOnly,
+      description: direct.description,
+      input_schema: direct.inputSchema,
+    };
+    return { found, error: undefined };
+  }
+  if (listing.tools !== undefined && !listing.tools.has(toolKey("tools_search"))) {
+    return { found: undefined, error: undefined };
+  }
   const result = yield* callToolyard(connection, userId, "tools_search", {
     query: `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
     mode: "regex",
@@ -290,11 +377,20 @@ export const liveArtifactCallTool = Effect.fn("LiveArtifactToolyard.callTool")(f
       "You have no Toolyard connection on this T3 server. Connect Toolyard in Settings, then reload the card.",
     );
   }
-  return yield* callToolyard(connection, userId, "tools_execute", {
-    tool: name,
-    arguments: args,
-    _reason: reasonFor(name),
-  }).pipe(
+  // An endpoint that lists the tool runs it by name; otherwise Toolyard's tools_execute runs it.
+  const direct = yield* sessionFor(connection, userId).pipe(
+    Effect.map((session) => session.tools.has(toolKey(name))),
+    Effect.orElseSucceed(() => false),
+  );
+  return yield* (
+    direct
+      ? callToolyard(connection, userId, name, { ...args, _reason: reasonFor(name) })
+      : callToolyard(connection, userId, "tools_execute", {
+          tool: name,
+          arguments: args,
+          _reason: reasonFor(name),
+        })
+  ).pipe(
     Effect.map((result): McpAppCallToolResult => {
       if (!Predicate.isObject(result) || !Array.isArray(result.content)) {
         return errorResult("Toolyard sent a result this card cannot read.");

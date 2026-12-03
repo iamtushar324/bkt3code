@@ -19,12 +19,14 @@ export function isLiveArtifactReference(app: Pick<McpAppReference, "server" | "t
   return app.server === LIVE_ARTIFACT_SERVER && app.tool === LIVE_ARTIFACT_TOOL_NAME;
 }
 
-// Toolyard's own tools (tools_execute, executeToolCode) would reach every tool past the list.
+// Toolyard's own tools (tools.execute, executeToolCode, inbox.*) would reach every tool past the
+// list, under any spelling an endpoint uses for them.
+const TOOLYARD_META_PREFIX = /^(?:toolyard|tools|inbox|callbacks|session|skills|access)[._]/i;
 export function isLiveArtifactToolName(name: string): boolean {
   return (
     name.length <= MAX_TOOL_NAME_LENGTH &&
     TOOL_NAME_PATTERN.test(name) &&
-    !name.toLowerCase().startsWith("toolyard.")
+    !TOOLYARD_META_PREFIX.test(name)
   );
 }
 
