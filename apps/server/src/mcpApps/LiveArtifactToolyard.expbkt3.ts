@@ -87,6 +87,9 @@ const rpc = Effect.fn("LiveArtifactToolyard.rpc")(
           authorization: `Bearer ${connection.token}`,
           "mcp-protocol-version": PROTOCOL_VERSION,
           "x-t3-client-source": "live-artifact",
+          // Toolyard serves its tools_search / tools_execute surface to this client kind, the
+          // same one the native agent proxy (ToolyardNativeProxy) announces.
+          "x-toolyard-client": "cli",
           ...(sessionId === null ? {} : { "mcp-session-id": sessionId }),
         }),
         HttpClientRequest.bodyJsonUnsafe(body),
@@ -446,10 +449,22 @@ export const liveArtifactCheck = Effect.fn("LiveArtifactToolyard.check")(functio
   const lookups = yield* Effect.forEach(tools, (name) =>
     lookupTool(connection, userId, name).pipe(Effect.map((lookup) => ({ name, ...lookup }))),
   );
+  const listed = yield* sessionFor(connection, userId).pipe(
+    Effect.map((session) => [...session.tools.values()].map((tool) => tool.name)),
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
+  );
+  const listedNames =
+    listed.length === 0
+      ? "no tools"
+      : `${listed.slice(0, 20).join(", ")}${listed.length > 20 ? ` and ${listed.length - 20} more` : ""}`;
   const toolChecks = lookups.map(({ name, found, error }): LiveArtifactCheck => {
     if (error !== undefined) return { tool: name, ok: false, detail: `Lookup failed: ${error}` };
     if (found === undefined)
-      return { tool: name, ok: false, detail: "Not in the Toolyard catalog for this user." };
+      return {
+        tool: name,
+        ok: false,
+        detail: `Not in the Toolyard catalog for this user. The endpoint lists: ${listedNames}.`,
+      };
     if (found.run === "blocked")
       return { tool: name, ok: false, detail: "Toolyard blocks this tool for this user." };
     return { tool: name, ok: true, detail: `Callable (run: ${String(found.run)}).` };
