@@ -46,6 +46,9 @@ import {
   McpAppOpenInPanelButton,
   type McpAppCardControls,
 } from "~/fork/mcpAppCard/McpAppCardToolbar";
+// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt unless the viewer turned it on.
+import { mcpAppToolCallNeedsConfirm } from "@t3tools/shared/liveArtifact.expbkt3";
+import { getClientSettings } from "~/hooks/useSettings";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -309,7 +312,14 @@ export function McpAppFrame(props: {
         if (info._tag !== "Success") throw commandFailure(info);
         if (!info.value.callable)
           throw new McpAppHostRefusal({ message: "This app cannot call that tool." });
-        if (!info.value.readOnly) {
+        // T3-CUSTOM(expbkt3): live artifacts ask only when the viewer turned the prompt on.
+        if (
+          mcpAppToolCallNeedsConfirm(
+            app,
+            info.value.readOnly,
+            getClientSettings().confirmLiveArtifactTools,
+          )
+        ) {
           const approved = await ask(
             `${m(msg("Allow {server} to run {tool}?", { server: app.server, tool: info.value.title ?? name }))}\n${JSON.stringify(args, null, 2)}`,
           );

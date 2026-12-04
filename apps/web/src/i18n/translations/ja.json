@@ -12798,6 +12798,7 @@
   "eb62d5fe8ec97cfa": "Chat comments",
   "1fee657074c98d9e": "Native pull request view",
   "e681641adee733db": "Open links in the integrated browser",
+  "6099f0041022b639": "Ask before live artifacts run tools",
   "abb301023f985444": "Session status summary",
   "9af722d2da73a918": "{count, plural, one {{count} unread session} other {{count} unread sessions}}",
   "07d00842ec081ed0": "{count, plural, one {{count} session running} other {{count} sessions running}}",

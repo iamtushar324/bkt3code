@@ -6,6 +6,7 @@ import {
   isLiveArtifactQueryTool,
   LIVE_ARTIFACT_QUERY_TOOL,
   liveArtifactSqlIsRead,
+  mcpAppToolCallNeedsConfirm,
   readLiveArtifactTools,
 } from "./liveArtifact.expbkt3.ts";
 import { mcpAppFromToolItem } from "./toolOutput.ts";
@@ -161,5 +162,21 @@ describe("injectLiveArtifactBridge", () => {
       result: { content: [{ type: "text", text: "no access" }], isError: true },
     });
     await expect(pending).rejects.toThrow("no access");
+  });
+});
+
+describe("mcpAppToolCallNeedsConfirm", () => {
+  const artifact = { server: "t3-code", tool: "artifact_render" };
+  const otherApp = { server: "grafana", tool: "dashboard" };
+
+  it("asks before a live artifact write only when the viewer turned the prompt on", () => {
+    expect(mcpAppToolCallNeedsConfirm(artifact, false, false)).toBe(false);
+    expect(mcpAppToolCallNeedsConfirm(artifact, false, true)).toBe(true);
+  });
+
+  it("always asks before another app's write and never before a read", () => {
+    expect(mcpAppToolCallNeedsConfirm(otherApp, false, false)).toBe(true);
+    expect(mcpAppToolCallNeedsConfirm(otherApp, true, true)).toBe(false);
+    expect(mcpAppToolCallNeedsConfirm(artifact, true, true)).toBe(false);
   });
 });
