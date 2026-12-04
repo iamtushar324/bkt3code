@@ -3619,8 +3619,8 @@ export default function ChatView(props: ChatViewProps) {
           }
         />
       </Suspense>
-      // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat fills the panel.
-    ) : renderedRightPanelSurface?.kind === "mcp-app" ? (
+    ) : // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat fills the panel.
+    renderedRightPanelSurface?.kind === "mcp-app" ? (
       <McpAppPanel
         surface={renderedRightPanelSurface}
         threadRef={activeThreadRef}

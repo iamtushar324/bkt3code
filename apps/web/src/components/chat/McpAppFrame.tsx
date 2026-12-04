@@ -121,10 +121,7 @@ export function McpAppFrame(props: {
       if (entry) setWidth(Math.round(entry.contentRect.width));
       // Full screen reports the viewport, which can change height alone.
       // T3-CUSTOM(expbkt3): so does a frame that fills the side panel.
-      if (
-        (fullscreenSupported && box.matches(":popover-open")) ||
-        readLive().props.fill === true
-      ) {
+      if ((fullscreenSupported && box.matches(":popover-open")) || readLive().props.fill === true) {
         hostRef.current?.updateHostContext();
       }
     });
