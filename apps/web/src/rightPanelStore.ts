@@ -573,6 +573,8 @@ const panelHosts = new Map<string, ScopedThreadRef>();
 export function hostRightPanel(guest: ScopedThreadRef, host: ScopedThreadRef): () => void {
   const guestKey = scopedThreadKey(guest);
   panelHosts.set(guestKey, host);
+  // T3-CUSTOM(expbkt3): selectors that resolve a guest's panel (app card markers) re-run.
+  useRightPanelStore.setState({});
   return () => {
     if (panelHosts.get(guestKey) === host) panelHosts.delete(guestKey);
   };
