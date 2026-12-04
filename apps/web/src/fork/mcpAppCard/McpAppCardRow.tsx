@@ -82,7 +82,7 @@ export function McpAppInPanelMarker(props: {
     <div className="flex items-center justify-between gap-2 rounded-lg border border-border border-dashed px-3 py-2 text-muted-foreground text-xs">
       <span className="min-w-0 truncate">
         <T>
-          <Var>{mcpAppCardTitle(props.row.mcpApp)}</Var> — shown in side panel
+          <Var>{mcpAppCardTitle(props.row.mcpApp)}</Var>: shown in side panel
         </T>
       </span>
       <Button size="xs" variant="ghost" onClick={props.onBringBack}>

@@ -5,11 +5,9 @@ import { useGT } from "gt-react-native";
 import { Pressable } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { useUniwindTheme } from "../../lib/useUniwindTheme";
 
 export function McpAppFullscreenButton(props: { readonly onPress: () => void }) {
   const gt = useGT();
-  const iconColor = useUniwindTheme()["--color-icon-subtle"];
   return (
     <Pressable
       accessibilityRole="button"
@@ -21,7 +19,7 @@ export function McpAppFullscreenButton(props: { readonly onPress: () => void }) 
       <SymbolView
         name="arrow.up.left.and.arrow.down.right"
         size={12}
-        tintColor={iconColor}
+        tintColorClassName="accent-icon-subtle"
         type="monochrome"
       />
     </Pressable>
