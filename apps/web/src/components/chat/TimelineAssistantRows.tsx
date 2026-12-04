@@ -28,6 +28,8 @@ import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts"
 import { ThreadCommentMarks } from "../../fork/threadComments/threadCommentsSurface";
 // T3-CUSTOM(expbkt3): plan card row seam.
 import { PlanCardRow } from "../../fork/planCard/PlanCardRow";
+// T3-CUSTOM(expbkt3): app cards can go wide or move to the side panel.
+import { McpAppInPanelMarker, useMcpAppCard } from "../../fork/mcpAppCard/McpAppCardRow";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -394,9 +396,26 @@ export function HtmlRenderTimelineRow({
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);
   const { awaitingUser } = use(TimelineRowActivityCtx);
+  // T3-CUSTOM(expbkt3): BEGIN — a card open in the side panel leaves a marker here.
+  const conversationThreadId = ctx.threadRef?.threadId ?? row.sourceThreadId;
+  const card = useMcpAppCard({
+    row,
+    threadRef: ctx.threadRef,
+    environmentId: ctx.activeThreadEnvironmentId,
+    conversationThreadId,
+  });
+  if (card.inPanel) {
+    return (
+      <div className="min-w-0 px-1">
+        <McpAppInPanelMarker row={row} onBringBack={card.bringBack} />
+      </div>
+    );
+  }
+  // T3-CUSTOM(expbkt3): END
 
   return (
-    <div className="min-w-0 px-1">
+    // T3-CUSTOM(expbkt3): a widened card takes the HTML preview lane.
+    <div className={cn("min-w-0 px-1", card.wide && "html-preview-lane")}>
       <McpAppFrame
         key={row.mcpApp.attachmentId}
         environmentId={ctx.activeThreadEnvironmentId}
@@ -408,6 +427,8 @@ export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
         onSendMessage={ctx.onSendAppMessage}
         awaitingUser={awaitingUser}
         onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
+        // T3-CUSTOM(expbkt3): widen, side panel and full-screen buttons.
+        controls={card.controls}
       />
     </div>
   );

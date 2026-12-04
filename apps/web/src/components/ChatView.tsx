@@ -19,6 +19,7 @@ import { DurableOutboxRecovery } from "../fork/DurableOutboxRecovery";
 import { useOperatorStartTurn, useOutboxIdentityKey } from "../fork/useOperatorStartTurn";
 import { resolveThreadCreationProfile } from "../fork/threadCreationMetadata";
 import { sourceControlEnvironment } from "../state/sourceControl";
+import { McpAppPanel } from "../fork/mcpAppCard/McpAppPanel";
 // T3-CUSTOM(expbkt3): END
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { draftSupportedRuntimeModes } from "./chat/runtimeModeConfig";
@@ -3618,6 +3619,18 @@ export default function ChatView(props: ChatViewProps) {
           }
         />
       </Suspense>
+      // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat fills the panel.
+    ) : renderedRightPanelSurface?.kind === "mcp-app" ? (
+      <McpAppPanel
+        surface={renderedRightPanelSurface}
+        threadRef={activeThreadRef}
+        onSendMessage={sendAppMessageStable}
+        awaitingUser={
+          activePendingApproval !== null ||
+          activePendingUserInput !== null ||
+          activeThreadShell?.hasPendingUserInput === true
+        }
+      />
     ) : (
       <RightPanelSurfaceContent
         surface={renderedRightPanelSurface}

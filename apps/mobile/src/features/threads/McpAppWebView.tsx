@@ -48,6 +48,8 @@ import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
+// T3-CUSTOM(expbkt3): a visible full-screen button on the card.
+import { McpAppFullscreenButton } from "./McpAppFullscreenButton.expbkt3";
 
 const ROW_BOTTOM_MARGIN = 8;
 
@@ -277,6 +279,21 @@ export function ThreadMcpApp(props: {
   const userActive = useRef(false);
   // Teardown completions check this so a replaced document's late callback is ignored.
   const currentHost = useRef<McpAppHost | null>(null);
+  // T3-CUSTOM(expbkt3): BEGIN — the card's full-screen button takes the app request's path.
+  const openFullscreen = () => {
+    if (host === null || awaitingUser || !navigation.isFocused()) return;
+    void host.teardown().then(() => {
+      setPresentedFullscreen(true);
+      navigation.navigate("ThreadMcpApp", {
+        environmentId: String(props.environmentId),
+        threadId: String(props.threadId),
+        conversationThreadId: String(props.conversationThreadId),
+        itemId: String(props.itemId),
+        revision: props.revision,
+      });
+    });
+  };
+  // T3-CUSTOM(expbkt3): END
 
   // Each WebView document gets its own host: the view is keyed by document,
   // restart generation and URL, and a changed app re-attaches this callback.
@@ -630,6 +647,11 @@ export function ThreadMcpApp(props: {
           <AppActivityIndicator />
         </View>
       ) : null}
+      {/* T3-CUSTOM(expbkt3): BEGIN — full-screen button on the inline card. */}
+      {!fullscreen && host !== null && loaded && !crashed && !navigatedAway ? (
+        <McpAppFullscreenButton onPress={openFullscreen} />
+      ) : null}
+      {/* T3-CUSTOM(expbkt3): END */}
     </View>
   );
 }

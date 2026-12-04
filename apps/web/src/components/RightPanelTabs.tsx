@@ -122,6 +122,9 @@ import {
   useThreadCommentsSurfaceActions,
   type ThreadCommentsTabProps,
 } from "~/fork/threadComments/threadCommentsSurface";
+// T3-CUSTOM(expbkt3): MCP app cards moved into the panel.
+import { mcpAppCardTitle } from "~/fork/mcpAppCard/mcpAppCard.logic";
+import { McpAppSurfaceIcon } from "~/fork/mcpAppCard/McpAppPanel";
 import { observeResize } from "~/lib/observeResize";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 
@@ -642,6 +645,9 @@ function surfaceTitle(
     case "comments":
       return resolve(msg("Comments"));
     // T3-CUSTOM(expbkt3): END
+    // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat.
+    case "mcp-app":
+      return mcpAppCardTitle(surface.app);
     case "pull-request":
       return `#${surface.number}`;
     case "pull-requests":
@@ -745,6 +751,9 @@ function SurfaceIcon({
     case "comments":
       return <ThreadCommentsSurfaceIcon />;
     // T3-CUSTOM(expbkt3): END
+    // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat.
+    case "mcp-app":
+      return <McpAppSurfaceIcon />;
     case "pull-request":
       return (
         <PullRequestSurfaceIcon

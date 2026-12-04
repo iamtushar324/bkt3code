@@ -40,6 +40,12 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+// T3-CUSTOM(expbkt3): host controls for widen, side panel and full screen.
+import {
+  McpAppCardToolbar,
+  McpAppOpenInPanelButton,
+  type McpAppCardControls,
+} from "~/fork/mcpAppCard/McpAppCardToolbar";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -91,6 +97,9 @@ export function McpAppFrame(props: {
   readonly onSendMessage: ((text: string) => Promise<void>) | undefined;
   readonly awaitingUser?: boolean;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
+  // T3-CUSTOM(expbkt3): unset controls show no toolbar; fill sizes the frame to its parent.
+  readonly controls?: McpAppCardControls;
+  readonly fill?: boolean;
 }) {
   const { app } = props;
   const gt = useGT();
@@ -111,7 +120,11 @@ export function McpAppFrame(props: {
     const stopResize = observeResize(box, ([entry]) => {
       if (entry) setWidth(Math.round(entry.contentRect.width));
       // Full screen reports the viewport, which can change height alone.
-      if (fullscreenSupported && box.matches(":popover-open")) {
+      // T3-CUSTOM(expbkt3): so does a frame that fills the side panel.
+      if (
+        (fullscreenSupported && box.matches(":popover-open")) ||
+        readLive().props.fill === true
+      ) {
         hostRef.current?.updateHostContext();
       }
     });
@@ -217,6 +230,18 @@ export function McpAppFrame(props: {
     }
   };
 
+  // T3-CUSTOM(expbkt3): the host's full-screen button keeps the app request's guards.
+  const enterFullscreen = () => {
+    if (
+      props.awaitingUser === true ||
+      isConfirmDialogActive() ||
+      document.querySelector("[data-mcp-app-fullscreen]") !== null
+    ) {
+      return;
+    }
+    setDisplayMode("fullscreen");
+  };
+
   // Navigation retains the frame window; reject second loads to prevent impersonation.
   const loads = useRef({ generation: 0, count: 0 });
   const onFrameLoad = () => {
@@ -241,7 +266,8 @@ export function McpAppFrame(props: {
         displayMode: current.displayMode,
         availableDisplayModes: fullscreenSupported ? ["inline", "fullscreen"] : ["inline"],
         containerDimensions:
-          current.displayMode === "fullscreen"
+          // T3-CUSTOM(expbkt3): a frame filling the side panel has a fixed height too.
+          current.displayMode === "fullscreen" || current.props.fill === true
             ? {
                 width: frameRef.current?.clientWidth || window.innerWidth,
                 height: frameRef.current?.clientHeight || window.innerHeight,
@@ -448,7 +474,11 @@ export function McpAppFrame(props: {
   const fullscreen = displayMode === "fullscreen";
   return (
     // Preserve inline row height during fullscreen to prevent timeline jumps.
-    <div style={{ height }}>
+    // T3-CUSTOM(expbkt3): the outer box also hosts the card toolbar, and fills a panel.
+    <div
+      style={props.fill === true ? undefined : { height }}
+      className={cn("group/mcp-app relative", props.fill === true && "size-full")}
+    >
       <div
         ref={attachBox}
         // Preserve the frame's parent to avoid reloads; the top layer escapes timeline containment.
@@ -472,6 +502,16 @@ export function McpAppFrame(props: {
             className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3 text-sm"
           >
             <span className="truncate">{app.server}</span>
+            {/* T3-CUSTOM(expbkt3): BEGIN — move the app to the side panel from full screen. */}
+            {props.controls?.onOpenInPanel ? (
+              <McpAppOpenInPanelButton
+                onClick={() => {
+                  setDisplayMode("inline");
+                  props.controls?.onOpenInPanel?.();
+                }}
+              />
+            ) : null}
+            {/* T3-CUSTOM(expbkt3): END */}
             <Button
               aria-label={gt("Exit full screen")}
               size="icon-sm"
@@ -508,6 +548,14 @@ export function McpAppFrame(props: {
           </p>
         ) : null}
       </div>
+      {/* T3-CUSTOM(expbkt3): BEGIN — host controls, hidden while closed, stopped or full screen. */}
+      {props.controls !== undefined && !fullscreen && !navigatedAway && src !== null ? (
+        <McpAppCardToolbar
+          controls={props.controls}
+          onFullscreen={fullscreenSupported ? enterFullscreen : undefined}
+        />
+      ) : null}
+      {/* T3-CUSTOM(expbkt3): END */}
     </div>
   );
 }
