@@ -12911,5 +12911,17 @@
   "9eb9c409bc7dde17": "Clipboard API is unavailable while copying personal T3 MCP configuration.",
   "1ad573fdbe44b72d": "Failed to copy personal T3 MCP configuration to the clipboard.",
   "61f944e7fa70a582": "Clipboard API is unavailable while copying Toolyard identifier.",
-  "fa20f39a6dfa2761": "Failed to copy Toolyard identifier to the clipboard."
+  "fa20f39a6dfa2761": "Failed to copy Toolyard identifier to the clipboard.",
+  "8ecfdf8b9b780af8": "Widen",
+  "32ff0d583290b660": "Narrow",
+  "bae2ec2de83b8e19": "Full screen",
+  "11b95160ab487b46": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ": shown in side panel"
+  ],
+  "9bd31b8911a11607": "Bring back"
 }

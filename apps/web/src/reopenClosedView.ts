@@ -171,6 +171,9 @@ export async function reopenClosedView(
     case "planReview":
       panels.openPlanReview(ref, surface.documentId);
       break;
+    // T3-CUSTOM(expbkt3): a closed app card is back in the chat, so it is never remembered.
+    case "mcp-app":
+      return false;
     default:
       panels.open(ref, surface.kind);
   }

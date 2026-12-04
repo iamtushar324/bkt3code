@@ -48,6 +48,8 @@ import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
+// T3-CUSTOM(expbkt3): a visible full-screen button on the card.
+import { McpAppFullscreenButton } from "./McpAppFullscreenButton.expbkt3";
 
 const ROW_BOTTOM_MARGIN = 8;
 
@@ -277,6 +279,15 @@ export function ThreadMcpApp(props: {
   const userActive = useRef(false);
   // Teardown completions check this so a replaced document's late callback is ignored.
   const currentHost = useRef<McpAppHost | null>(null);
+  // T3-CUSTOM(expbkt3): BEGIN — the card's full-screen button takes the app request's path.
+  const [fullscreenRequest, setFullscreenRequest] = useState<
+    (() => Promise<"inline" | "fullscreen">) | null
+  >(null);
+  const openFullscreen = () => {
+    if (fullscreenRequest === null || awaitingUser || !navigation.isFocused()) return;
+    void fullscreenRequest();
+  };
+  // T3-CUSTOM(expbkt3): END
 
   // Each WebView document gets its own host: the view is keyed by document,
   // restart generation and URL, and a changed app re-attaches this callback.
@@ -428,24 +439,8 @@ export function ThreadMcpApp(props: {
           return current.displayMode ?? "inline";
         }
         if (mode === "fullscreen" && current.displayMode !== "fullscreen") {
-          await documentHost.teardown();
-          // A crash restart or reload during the wait already replaced this document.
-          if (currentHost.current !== documentHost) return "inline";
-          // Approval arrival or navigation during the wait requires reloading inline.
-          const navigation = latest.current.navigation;
-          if (latest.current.awaitingUser || !navigation.isFocused()) {
-            reloadInline();
-            return "inline";
-          }
-          setPresentedFullscreen(true);
-          navigation.navigate("ThreadMcpApp", {
-            environmentId: String(current.environmentId),
-            threadId: String(current.threadId),
-            conversationThreadId: String(current.conversationThreadId),
-            itemId: String(current.itemId),
-            revision: current.revision,
-          });
-          return "fullscreen";
+          // T3-CUSTOM(expbkt3): shared with the card's full-screen button.
+          return presentFullscreen();
         }
         if (mode === "inline" && current.displayMode === "fullscreen") {
           await documentHost.teardown();
@@ -510,6 +505,30 @@ export function ThreadMcpApp(props: {
         if (nextHeight !== undefined) setHeight(nextHeight);
       },
     });
+    // T3-CUSTOM(expbkt3): BEGIN — one full-screen path for the app's request and the card's button.
+    const presentFullscreen = async (): Promise<"inline" | "fullscreen"> => {
+      const current = latest.current.props;
+      await documentHost.teardown();
+      // A crash restart or reload during the wait already replaced this document.
+      if (currentHost.current !== documentHost) return "inline";
+      // Approval arrival or navigation during the wait requires reloading inline.
+      const navigation = latest.current.navigation;
+      if (latest.current.awaitingUser || !navigation.isFocused()) {
+        reloadInline();
+        return "inline";
+      }
+      setPresentedFullscreen(true);
+      navigation.navigate("ThreadMcpApp", {
+        environmentId: String(current.environmentId),
+        threadId: String(current.threadId),
+        conversationThreadId: String(current.conversationThreadId),
+        itemId: String(current.itemId),
+        revision: current.revision,
+      });
+      return "fullscreen";
+    };
+    setFullscreenRequest(() => presentFullscreen);
+    // T3-CUSTOM(expbkt3): END
     setHost(documentHost);
     currentHost.current = documentHost;
     return () => {
@@ -517,6 +536,8 @@ export function ThreadMcpApp(props: {
       // An unmount cannot wait: the request goes out before the view does.
       void documentHost.teardown();
       setHost((current) => (current === documentHost ? null : current));
+      // T3-CUSTOM(expbkt3): the button stops reaching a document that is gone.
+      setFullscreenRequest((current) => (current === presentFullscreen ? null : current));
     };
   };
 
@@ -630,6 +651,11 @@ export function ThreadMcpApp(props: {
           <AppActivityIndicator />
         </View>
       ) : null}
+      {/* T3-CUSTOM(expbkt3): BEGIN — full-screen button on the inline card. */}
+      {!fullscreen && fullscreenRequest !== null && loaded && !crashed && !navigatedAway ? (
+        <McpAppFullscreenButton onPress={openFullscreen} />
+      ) : null}
+      {/* T3-CUSTOM(expbkt3): END */}
     </View>
   );
 }
