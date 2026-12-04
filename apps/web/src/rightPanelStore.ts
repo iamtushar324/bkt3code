@@ -19,6 +19,8 @@ import {
 } from "./linkedThreadSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
+// T3-CUSTOM(expbkt3): MCP app cards moved into the panel.
+import { type McpAppSurface, withoutMcpAppSurfaces } from "./fork/mcpAppCard/mcpAppCard.logic";
 
 const RIGHT_PANEL_KINDS = [
   // T3-CUSTOM(expbkt3): native plan review surface.
@@ -36,6 +38,8 @@ const RIGHT_PANEL_KINDS = [
   "issue",
   "thread",
   "linked-thread",
+  // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat.
+  "mcp-app",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -121,7 +125,9 @@ export type RightPanelSurface =
    */
   | ThreadSurface
   /** A linked environment's thread, read through `viaEnvironmentId`; it has no thread here. */
-  | LinkedThreadSurface;
+  | LinkedThreadSurface
+  // T3-CUSTOM(expbkt3): an MCP app card moved out of the chat.
+  | McpAppSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -199,10 +205,17 @@ interface RightPanelStoreState {
   ) => boolean;
   open: (
     ref: ScopedThreadRef,
-    // T3-CUSTOM(expbkt3): planReview is excluded alongside upstream's kinds.
+    // T3-CUSTOM(expbkt3): planReview and mcp-app are excluded alongside upstream's kinds.
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "planReview"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "planReview"
+      | "mcp-app"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -215,6 +228,8 @@ interface RightPanelStoreState {
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   // T3-CUSTOM(expbkt3): native plan review.
   openPlanReview: (ref: ScopedThreadRef, documentId: string) => void;
+  // T3-CUSTOM(expbkt3): moves an MCP app card from the chat into the panel.
+  openMcpApp: (ref: ScopedThreadRef, surface: McpAppSurface) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
@@ -276,10 +291,17 @@ interface RightPanelStoreState {
   toggleVisibility: (ref: ScopedThreadRef) => void;
   toggle: (
     ref: ScopedThreadRef,
-    // T3-CUSTOM(expbkt3): planReview is excluded alongside upstream's kinds.
+    // T3-CUSTOM(expbkt3): planReview and mcp-app are excluded alongside upstream's kinds.
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "planReview"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "planReview"
+      | "mcp-app"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -314,6 +336,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "planReview"
+    | "mcp-app"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -550,6 +573,8 @@ const panelHosts = new Map<string, ScopedThreadRef>();
 export function hostRightPanel(guest: ScopedThreadRef, host: ScopedThreadRef): () => void {
   const guestKey = scopedThreadKey(guest);
   panelHosts.set(guestKey, host);
+  // T3-CUSTOM(expbkt3): selectors that resolve a guest's panel (app card markers) re-run.
+  useRightPanelStore.setState({});
   return () => {
     if (panelHosts.get(guestKey) === host) panelHosts.delete(guestKey);
   };
@@ -996,6 +1021,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           userAction(state, scopedThreadKey(ref), (current) =>
             upsertSurface(current, planReviewSurface(documentId)),
           ),
+        ),
+      openMcpApp: (ref, surface) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => upsertSurface(current, surface)),
         ),
       // T3-CUSTOM(expbkt3): END
       openPullRequest: (ref, target) =>
@@ -1451,7 +1480,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               : [
                   [
                     threadKey,
-                    { ...threadState, surfaces: threadState.surfaces.map(withoutReveal) },
+                    // T3-CUSTOM(expbkt3): app cards are not persisted; a reload puts them back.
+                    withoutMcpAppSurfaces({
+                      ...threadState,
+                      surfaces: threadState.surfaces.map(withoutReveal),
+                    }),
                   ],
                 ],
           ),
@@ -1489,6 +1522,8 @@ useRightPanelStore.subscribe((next, previous) => {
         (surface.kind === "preview" && surface.resourceId !== null)
       )
         continue;
+      // T3-CUSTOM(expbkt3): a closed app card is back in the chat, so there is nothing to reopen.
+      if (surface.kind === "mcp-app") continue;
       useClosedViewStore.getState().remember({ kind: "panel-tab", threadRef, surface });
     }
   }
