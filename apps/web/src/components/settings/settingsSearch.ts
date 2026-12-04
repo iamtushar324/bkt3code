@@ -1620,6 +1620,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/experiments",
     searchTerms: ["link url linear external system browser in-app preview tab click"],
   },
+  // T3-CUSTOM(expbkt3): ask before a live artifact runs a tool that can change data.
+  {
+    id: "confirm-live-artifact-tools",
+    title: msg("Ask before live artifacts run tools"),
+    to: "/settings/experiments",
+    searchTerms: ["artifact app card allow approve confirm prompt tool call t3.call backend"],
+  },
   {
     id: "load-balancing",
     title: msg("Load balancing"),

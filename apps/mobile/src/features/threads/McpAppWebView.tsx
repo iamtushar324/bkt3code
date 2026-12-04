@@ -38,6 +38,8 @@ import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { uuidv4 } from "../../lib/uuid";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
+// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt.
+import { mcpAppToolCallNeedsConfirm } from "@t3tools/shared/liveArtifact.expbkt3";
 import { useAssetUrlState } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShell } from "../../state/entities";
@@ -348,8 +350,9 @@ export function ThreadMcpApp(props: {
         if (info._tag !== "Success") throw commandFailure(info);
         if (!info.value.callable)
           throw new McpAppHostRefusal({ message: "This app cannot call that tool." });
+        // T3-CUSTOM(expbkt3): live artifacts skip the prompt, as on web by default.
         if (
-          !info.value.readOnly &&
+          mcpAppToolCallNeedsConfirm(app, info.value.readOnly, false) &&
           !(await confirm(
             m(
               msg("Allow {server} to run {tool}?", {

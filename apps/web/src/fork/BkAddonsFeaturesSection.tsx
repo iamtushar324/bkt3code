@@ -54,6 +54,9 @@ export function BkAddonsFeaturesSection() {
   const openLinksInIntegratedBrowser = useClientSettings(
     (settings) => settings.openLinksInIntegratedBrowser,
   );
+  const confirmLiveArtifactTools = useClientSettings(
+    (settings) => settings.confirmLiveArtifactTools,
+  );
 
   return (
     <SettingsSection title="Features">
@@ -197,6 +200,22 @@ export function BkAddonsFeaturesSection() {
             checked={openLinksInIntegratedBrowser}
             label="Open links in the integrated browser"
             onChange={(checked) => updateClientSettings({ openLinksInIntegratedBrowser: checked })}
+          />
+        }
+      />
+      <SettingsRow
+        {...searchableSetting("confirm-live-artifact-tools")}
+        description={
+          <SettingDescription
+            summary="Ask before a live artifact runs a tool that can change data."
+            details="While off, an artifact page calls the tools its agent listed with no prompt, and Toolyard still applies its own policy. Read-only tools never ask. Cards from other MCP apps always ask."
+          />
+        }
+        control={
+          <ClientSwitch
+            checked={confirmLiveArtifactTools}
+            label="Ask before live artifacts run tools"
+            onChange={(checked) => updateClientSettings({ confirmLiveArtifactTools: checked })}
           />
         }
       />
