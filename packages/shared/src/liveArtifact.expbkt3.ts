@@ -19,6 +19,20 @@ export function isLiveArtifactReference(app: Pick<McpAppReference, "server" | "t
   return app.server === LIVE_ARTIFACT_SERVER && app.tool === LIVE_ARTIFACT_TOOL_NAME;
 }
 
+/**
+ * Whether the host asks the viewer before an app's tool call. A live artifact's tools are the
+ * ones its agent listed and Toolyard still applies its policy, so it asks only when the viewer
+ * turned that prompt on.
+ */
+export function mcpAppToolCallNeedsConfirm(
+  app: Pick<McpAppReference, "server" | "tool">,
+  readOnly: boolean,
+  confirmLiveArtifactTools: boolean,
+): boolean {
+  if (readOnly) return false;
+  return isLiveArtifactReference(app) ? confirmLiveArtifactTools : true;
+}
+
 // Toolyard's own tools (tools.execute, executeToolCode, inbox.*) would reach every tool past the
 // list, under any spelling an endpoint uses for them.
 const TOOLYARD_META_PREFIX = /^(?:toolyard|tools|inbox|callbacks|session|skills|access)[._]/i;

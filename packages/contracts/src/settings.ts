@@ -604,6 +604,9 @@ export const ClientSettingsSchema = Schema.Struct({
   openLinksInIntegratedBrowser: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
+  // T3-CUSTOM(expbkt3): ask before a live artifact runs a tool that can change data. Off by
+  // default: the agent listed the tools and Toolyard applies its own policy.
+  confirmLiveArtifactTools: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2411,6 +2414,8 @@ export const ClientSettingsPatch = Schema.Struct({
   nativePullRequestViewEnabled: Schema.optionalKey(Schema.Boolean),
   // T3-CUSTOM(expbkt3): every link opens in the integrated browser.
   openLinksInIntegratedBrowser: Schema.optionalKey(Schema.Boolean),
+  // T3-CUSTOM(expbkt3): ask before a live artifact runs a tool that can change data.
+  confirmLiveArtifactTools: Schema.optionalKey(Schema.Boolean),
   pullRequestMergeMethodOverrides: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, PullRequestMergeMethod),
   ),
