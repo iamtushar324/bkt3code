@@ -46,8 +46,12 @@ import {
   McpAppOpenInPanelButton,
   type McpAppCardControls,
 } from "~/fork/mcpAppCard/McpAppCardToolbar";
-// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt unless the viewer turned it on.
-import { mcpAppToolCallNeedsConfirm } from "@t3tools/shared/liveArtifact.expbkt3";
+// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt unless the viewer turned it on,
+// and get html_render's theme variables.
+import {
+  liveArtifactStyleVariables,
+  mcpAppToolCallNeedsConfirm,
+} from "@t3tools/shared/liveArtifact.expbkt3";
 import { getClientSettings } from "~/hooks/useSettings";
 
 const commandFailure = (result: {
@@ -262,7 +266,14 @@ export function McpAppFrame(props: {
       const current = readLive();
       return {
         theme: current.theme.appearance,
-        styles: { variables: mcpAppStyleVariables(current.theme.variables) },
+        // T3-CUSTOM(expbkt3): a live artifact also gets html_render's theme variables.
+        styles: {
+          variables: liveArtifactStyleVariables(
+            app,
+            current.theme.variables,
+            mcpAppStyleVariables(current.theme.variables),
+          ),
+        },
         displayMode: current.displayMode,
         availableDisplayModes: fullscreenSupported ? ["inline", "fullscreen"] : ["inline"],
         containerDimensions:

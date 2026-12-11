@@ -19,6 +19,26 @@ export function isLiveArtifactReference(app: Pick<McpAppReference, "server" | "t
   return app.server === LIVE_ARTIFACT_SERVER && app.tool === LIVE_ARTIFACT_TOOL_NAME;
 }
 
+const CSS_VARIABLE_NAME = /^--[a-z0-9-]+$/;
+
+/**
+ * The CSS variables the host sends an app. A live artifact gets html_render's theme names
+ * (`--background`, `--chart-1`, ...) next to the MCP Apps `--color-*` names, so one page draws
+ * the same in both frames. Other apps get only `mapped`: their own `:root` may use those names.
+ */
+export function liveArtifactStyleVariables(
+  app: Pick<McpAppReference, "server" | "tool">,
+  theme: Readonly<Record<string, string>>,
+  mapped: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  if (!isLiveArtifactReference(app)) return mapped;
+  const variables: Record<string, string> = {};
+  for (const [name, value] of Object.entries(theme)) {
+    if (CSS_VARIABLE_NAME.test(name) && value !== "") variables[name] = value;
+  }
+  return { ...variables, ...mapped };
+}
+
 /**
  * Whether the host asks the viewer before an app's tool call. A live artifact's tools are the
  * ones its agent listed and Toolyard still applies its policy, so it asks only when the viewer
