@@ -18,6 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
@@ -91,6 +92,8 @@ export function autoModelShadowEnabled(
   );
 }
 
+const encodeRecord = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+
 /** Appends one record, first moving a file above `maxBytes` to `<file>.1`. */
 export const appendShadowRecord = Effect.fn("AutoModelShadow.appendShadowRecord")(function* (
   filePath: string,
@@ -103,7 +106,8 @@ export const appendShadowRecord = Effect.fn("AutoModelShadow.appendShadowRecord"
     Effect.orElseSucceed(() => 0),
   );
   if (size > maxBytes) yield* fs.rename(filePath, `${filePath}.1`);
-  yield* fs.writeFileString(filePath, `${JSON.stringify(record)}\n`, { flag: "a" });
+  const line = yield* encodeRecord(record);
+  yield* fs.writeFileString(filePath, `${line}\n`, { flag: "a" });
 });
 
 /**
@@ -362,13 +366,11 @@ export const layer = Layer.effectDiscard(
     const processRequest = (request: ShadowRequest) =>
       handle(request).pipe(
         Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Effect.failCause(cause)
-            : Effect.logWarning("auto-model shadow record failed", {
-                kind: request.kind,
-                threadId: request.event.threadId,
-                cause: Cause.pretty(cause),
-              }).pipe(annotate),
+          Effect.logWarning("auto-model shadow record failed", {
+            kind: request.kind,
+            threadId: request.event.threadId,
+            cause: Cause.pretty(cause),
+          }).pipe(annotate),
         ),
       );
     const queue = yield* makeShadowQueue(MAX_QUEUED_SHADOW_RECORDS, processRequest);
@@ -439,21 +441,17 @@ export const layer = Layer.effectDiscard(
         Stream.runForEach((stored) =>
           onEvent(stored.event).pipe(
             Effect.catchCause((cause) =>
-              Cause.hasInterruptsOnly(cause)
-                ? Effect.failCause(cause)
-                : Effect.logWarning("auto-model shadow event failed", {
-                    type: stored.event.type,
-                    cause: Cause.pretty(cause),
-                  }).pipe(annotate),
+              Effect.logWarning("auto-model shadow event failed", {
+                type: stored.event.type,
+                cause: Cause.pretty(cause),
+              }).pipe(annotate),
             ),
           ),
         ),
         Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Effect.failCause(cause)
-            : Effect.logWarning("auto-model shadow event stream failed", {
-                cause: Cause.pretty(cause),
-              }).pipe(annotate),
+          Effect.logWarning("auto-model shadow event stream failed", {
+            cause: Cause.pretty(cause),
+          }).pipe(annotate),
         ),
       ),
     );
