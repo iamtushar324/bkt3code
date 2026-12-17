@@ -1,14 +1,17 @@
 import * as NodeVM from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 
+import { htmlRenderTheme } from "./htmlRender.ts";
 import {
   injectLiveArtifactBridge,
   isLiveArtifactQueryTool,
   LIVE_ARTIFACT_QUERY_TOOL,
   liveArtifactSqlIsRead,
+  liveArtifactStyleVariables,
   mcpAppToolCallNeedsConfirm,
   readLiveArtifactTools,
 } from "./liveArtifact.expbkt3.ts";
+import { T3_CODE_DARK_THEME_COLORS, T3_CODE_LIGHT_THEME_COLORS } from "./themePalettes.ts";
 import { mcpAppFromToolItem } from "./toolOutput.ts";
 
 describe("liveArtifactSqlIsRead", () => {
@@ -178,5 +181,49 @@ describe("mcpAppToolCallNeedsConfirm", () => {
     expect(mcpAppToolCallNeedsConfirm(otherApp, false, false)).toBe(true);
     expect(mcpAppToolCallNeedsConfirm(otherApp, true, true)).toBe(false);
     expect(mcpAppToolCallNeedsConfirm(artifact, true, true)).toBe(false);
+  });
+});
+
+describe("liveArtifactStyleVariables", () => {
+  const artifact = { server: "t3-code", tool: "artifact_render" };
+  const otherApp = { server: "grafana", tool: "dashboard" };
+  const light = htmlRenderTheme(T3_CODE_LIGHT_THEME_COLORS, "light").variables;
+  const dark = htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark").variables;
+  const mappedFrom = (theme: Readonly<Record<string, string>>) => ({
+    "--color-background-primary": theme["--background"]!,
+    "--color-text-primary": theme["--foreground"]!,
+    "--font-sans": theme["--font-sans"]!,
+  });
+
+  it("gives a live artifact the html_render names and the mapped --color-* names", () => {
+    const variables = liveArtifactStyleVariables(artifact, light, mappedFrom(light));
+    expect(variables).toMatchObject(light);
+    expect(variables).toMatchObject(mappedFrom(light));
+    expect(variables["--chart-1"]).toBe(light["--chart-1"]);
+    expect(variables["--chart-6"]).toBe(light["--chart-6"]);
+    expect(variables["--background"]).toBe(light["--background"]);
+  });
+
+  it("gives another app only the mapped names", () => {
+    const mapped = mappedFrom(light);
+    expect(liveArtifactStyleVariables(otherApp, light, mapped)).toBe(mapped);
+  });
+
+  it("follows the light and dark themes", () => {
+    const fromLight = liveArtifactStyleVariables(artifact, light, mappedFrom(light));
+    const fromDark = liveArtifactStyleVariables(artifact, dark, mappedFrom(dark));
+    expect(fromLight["--background"]).not.toBe(fromDark["--background"]);
+    expect(fromLight["--color-background-primary"]).not.toBe(
+      fromDark["--color-background-primary"],
+    );
+  });
+
+  it("never overwrites a mapped name and skips names that are not CSS variables", () => {
+    const variables = liveArtifactStyleVariables(
+      artifact,
+      { "--font-sans": "theme-font", "--chart-2": "#123456", color: "red", "--empty": "" },
+      { "--font-sans": "mapped-font" },
+    );
+    expect(variables).toEqual({ "--chart-2": "#123456", "--font-sans": "mapped-font" });
   });
 });

@@ -38,8 +38,11 @@ import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { uuidv4 } from "../../lib/uuid";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
-// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt.
-import { mcpAppToolCallNeedsConfirm } from "@t3tools/shared/liveArtifact.expbkt3";
+// T3-CUSTOM(expbkt3): live artifacts skip the tool prompt and get html_render's theme variables.
+import {
+  liveArtifactStyleVariables,
+  mcpAppToolCallNeedsConfirm,
+} from "@t3tools/shared/liveArtifact.expbkt3";
 import { useAssetUrlState } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShell } from "../../state/entities";
@@ -314,7 +317,14 @@ export function ThreadMcpApp(props: {
       const isFullscreen = current.props.displayMode === "fullscreen";
       return {
         theme: current.theme.appearance,
-        styles: { variables: mcpAppStyleVariables(current.theme.variables) },
+        // T3-CUSTOM(expbkt3): a live artifact also gets html_render's theme variables.
+        styles: {
+          variables: liveArtifactStyleVariables(
+            app,
+            current.theme.variables,
+            mcpAppStyleVariables(current.theme.variables),
+          ),
+        },
         displayMode: isFullscreen ? "fullscreen" : "inline",
         availableDisplayModes: ["inline", "fullscreen"],
         containerDimensions: isFullscreen

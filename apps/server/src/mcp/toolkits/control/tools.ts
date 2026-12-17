@@ -745,7 +745,7 @@ export const T3UnlinkLinearTool = mutatingTool(
 export const T3ShowUiTool = readonlyTool(
   Tool.make("t3_show_ui", {
     description:
-      "Render an interactive view inside the chat transcript: a sandboxed box the user sees inline, right where the tool call happened. Pass a self-contained HTML document in `html` (inline <style> and <script> both run, no network access as the app) or an absolute https URL in `url` to embed a page. Use it for charts, diagrams, tables, dashboards, forms, canvases, and previews — anything clearer seen than described. Each call renders one new box; call it again to show an updated view. Scripts run in a sandbox with an opaque origin, so the document cannot reach T3 Code, its cookies, or the network as the user.",
+      "Render a small view inside the chat transcript: a sandboxed box the user sees inline, right where the tool call happened. Pass a self-contained HTML document in `html` (inline <style> and <script> both run, no network access as the app) or an absolute https URL in `url` to embed a page. Use it for one small, display-only picture: a status picture, a short visual summary, or a preview. Not for tables of data, reports, dashboards, diagrams, or forms a person must act on: show those with html_render or artifact_render, built with the workspace's own UI components or skills when it has them. Each call renders one new box; call it again to show an updated view. Scripts run in a sandbox with an opaque origin, so the document cannot reach T3 Code, its cookies, or the network as the user.",
     parameters: Schema.Struct({
       title: described(
         Schema.String,
