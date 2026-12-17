@@ -24,6 +24,7 @@ import * as ClaudeHardLimitRotation from "./provider/claudeHardLimitRotation.exp
 import * as ForkProviderSessions from "./provider/ForkProviderSessions.expbkt3.ts";
 import * as ClaudeAccountsServiceLayer from "./claudeAccounts/ClaudeAccountsService.ts";
 import * as ClaudeAutoswitchClient from "./claudeAccounts/ClaudeAutoswitchClient.ts";
+import * as AutoModelShadow from "./autoModel/AutoModelShadow.ts";
 import * as ThreadClaudeAccount from "./persistence/ThreadClaudeAccount.ts";
 import * as ClaudeAccountProfileAccess from "./persistence/ClaudeAccountProfileAccess.ts";
 import * as SourceControlProfileService from "./sourceControl/SourceControlProfileService.ts";
@@ -1001,6 +1002,7 @@ const layerForkApplication = Layer.mergeAll(
     Layer.provide(layerClaudeAccounts),
   ),
   SessionArchiveSweeper.layer.pipe(Layer.provide(SessionArchiveService.layer)),
+  AutoModelShadow.layer.pipe(Layer.provide(layerClaudeAccounts)), // T3-CUSTOM(expbkt3): Auto model shadow log (TEC-2233).
   Layer.effectDiscard(Effect.flatMap(ArchiveExportReactor, (service) => service.start())).pipe(
     Layer.provide(ArchiveExportReactorLive),
     Layer.provide(SessionArchiveService.layer),
