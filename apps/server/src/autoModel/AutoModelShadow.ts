@@ -11,13 +11,14 @@ import {
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
-import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { ClaudeAccountsService } from "../claudeAccounts/ClaudeAccountsService.ts";
@@ -46,6 +47,8 @@ export const AUTO_MODEL_SHADOW_LOG_SCOPE = "auto-model.shadow";
 const MAX_REMEMBERED_RUNS = 4_096;
 /** Usage-limit turn items already logged, so a rewrite of the same item logs once. */
 const MAX_REMEMBERED_LIMIT_ITEMS = 1_024;
+/** Records waiting for the file; past this a stalled writer drops new records, never queues. */
+export const MAX_QUEUED_SHADOW_RECORDS = 256;
 
 export interface AutoModelShadowPickRecord {
   readonly type: "pick";
@@ -248,10 +251,36 @@ export function limitStopRecord(
   };
 }
 
+export interface ShadowQueue<A> {
+  /** False when the queue is full: the item is dropped, and the drop is counted. */
+  readonly offer: (item: A) => Effect.Effect<boolean>;
+  readonly dropped: () => number;
+}
+
+/** A dropping queue with one worker: a stalled `process` holds at most `capacity` items. */
+export const makeShadowQueue = Effect.fn("AutoModelShadow.makeShadowQueue")(function* <A>(
+  capacity: number,
+  process: (item: A) => Effect.Effect<void>,
+): Effect.fn.Return<ShadowQueue<A>, never, Scope.Scope> {
+  const queue = yield* Queue.dropping<A>(capacity);
+  yield* Effect.forkScoped(Effect.forever(Queue.take(queue).pipe(Effect.flatMap(process))));
+  let dropped = 0;
+  const offer = (item: A) =>
+    Queue.offer(queue, item).pipe(
+      Effect.tap((accepted) =>
+        Effect.sync(() => {
+          if (!accepted) dropped += 1;
+        }),
+      ),
+    );
+  return { offer, dropped: () => dropped };
+});
+
 type ShadowRequest =
   | {
       readonly kind: "pick";
       readonly event: Extract<OrchestrationV2DomainEvent, { type: "thread.created" }>;
+      readonly record: AutoModelShadowPickRecord;
     }
   | {
       readonly kind: "limit_stop";
@@ -304,9 +333,7 @@ export const layer = Layer.effectDiscard(
 
     const handle = Effect.fn("AutoModelShadow.handle")(function* (request: ShadowRequest) {
       if (request.kind === "pick") {
-        const snapshot = yield* claudeAccounts.snapshot();
-        const cached = yield* providers.getProviders;
-        const record = pickRecord(request.event, inputsFrom(snapshot, cached));
+        const { record } = request;
         yield* write(record);
         yield* Effect.logInfo("auto-model shadow pick", {
           threadId: record.threadId,
@@ -332,7 +359,7 @@ export const layer = Layer.effectDiscard(
       }).pipe(annotate);
     });
 
-    const worker = yield* makeDrainableWorker((request: ShadowRequest) =>
+    const processRequest = (request: ShadowRequest) =>
       handle(request).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
@@ -343,8 +370,20 @@ export const layer = Layer.effectDiscard(
                 cause: Cause.pretty(cause),
               }).pipe(annotate),
         ),
-      ),
-    );
+      );
+    const queue = yield* makeShadowQueue(MAX_QUEUED_SHADOW_RECORDS, processRequest);
+    const enqueue = (request: ShadowRequest): Effect.Effect<void> =>
+      queue.offer(request).pipe(
+        Effect.flatMap((accepted) => {
+          const dropped = queue.dropped();
+          return accepted || (dropped !== 1 && dropped % 100 !== 0)
+            ? Effect.void
+            : Effect.logWarning("auto-model shadow queue full; record dropped", {
+                kind: request.kind,
+                dropped,
+              }).pipe(annotate);
+        }),
+      );
 
     const runs = new Map<string, RunModel>();
     const loggedLimitItems = new Map<string, true>();
@@ -353,9 +392,14 @@ export const layer = Layer.effectDiscard(
     const onEvent = (event: OrchestrationV2DomainEvent): Effect.Effect<void> => {
       switch (event.type) {
         case "thread.created":
-          return isProviderNativeSubagentThread(event.payload)
-            ? Effect.void
-            : worker.enqueue({ kind: "pick", event });
+          if (isProviderNativeSubagentThread(event.payload)) return Effect.void;
+          // Inputs are read now, at creation, so a slow writer cannot age them.
+          return Effect.gen(function* () {
+            const snapshot = yield* claudeAccounts.snapshot();
+            const cached = yield* providers.getProviders;
+            const record = pickRecord(event, inputsFrom(snapshot, cached));
+            yield* enqueue({ kind: "pick", event, record });
+          });
         case "run.created":
         case "run.updated":
           remember(
@@ -373,7 +417,7 @@ export const layer = Layer.effectDiscard(
           if (item === null || loggedLimitItems.has(item.id)) return Effect.void;
           remember(loggedLimitItems, item.id, true, MAX_REMEMBERED_LIMIT_ITEMS);
           const run = item.runId === null ? undefined : runs.get(item.runId);
-          return worker.enqueue({ kind: "limit_stop", event, item, run });
+          return enqueue({ kind: "limit_stop", event, item, run });
         }
         default:
           return Effect.void;

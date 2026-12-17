@@ -9,6 +9,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -20,6 +21,7 @@ import {
   claudeInputFromSnapshot,
   codexInputFromProvider,
   geminiInputFromProvider,
+  makeShadowQueue,
   usageLimitStopItem,
 } from "./AutoModelShadow.ts";
 
@@ -43,13 +45,34 @@ it.layer(NodeServices.layer)("appendShadowRecord", (it) => {
       yield* appendShadowRecord(file, record("a"));
       yield* appendShadowRecord(file, record("b"));
       const lines = (yield* fs.readFileString(file)).trimEnd().split("\n");
-      assert.deepStrictEqual(lines.map((line) => JSON.parse(line).threadId), ["a", "b"]);
+      assert.deepStrictEqual(
+        lines.map((line) => JSON.parse(line).threadId),
+        ["a", "b"],
+      );
 
       yield* appendShadowRecord(file, record("c"), 1);
       assert.strictEqual(JSON.parse(yield* fs.readFileString(file)).threadId, "c");
       const backup = (yield* fs.readFileString(`${file}.1`)).trimEnd().split("\n");
       assert.strictEqual(backup.length, 2);
     }),
+  );
+});
+
+it.layer(NodeServices.layer)("makeShadowQueue", (it) => {
+  it.effect("holds at most its capacity while the writer is stalled, and counts drops", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const queue = yield* makeShadowQueue(2, (_item: number) =>
+        Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release))),
+      );
+      assert.isTrue(yield* queue.offer(0));
+      yield* Deferred.await(started);
+      const accepted: boolean[] = [];
+      for (let item = 1; item <= 5; item += 1) accepted.push(yield* queue.offer(item));
+      assert.deepStrictEqual(accepted, [true, true, false, false, false]);
+      assert.strictEqual(queue.dropped(), 3);
+    }).pipe(Effect.scoped),
   );
 });
 
