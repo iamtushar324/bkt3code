@@ -134,6 +134,7 @@ const pendingV2Migrations = [
   [1158, "PendingMergeBackTransferIndex"],
   [1159, "RemoteDelegatedTaskIndex"],
   [1160, "TurnPlanningIndexes"],
+  [1161, "ScheduledTaskBoundIfBusySteer"],
 ] as const;
 
 describe("fork V2 ledger upgrade", () => {

@@ -42,11 +42,19 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const widgets = yield* HomeWidgets.HomeWidgetService;
-        // T3-CUSTOM(expbkt3): replacing a widget needs access to the thread that set it.
+        // T3-CUSTOM(expbkt3): BEGIN replacing a widget needs access to the thread that set it,
+        // and a restricted caller outside a session cannot save one: a widget with no thread
+        // is hidden from it, so it could never list, change or delete what it made.
+        const access = yield* widgetAccess;
+        if (access !== null && scope.thread === undefined)
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "Set Home Screen widgets from inside a T3 Code session. A widget saved outside one has no session, so only administrators could see or change it.",
+          });
         if (id !== undefined)
-          yield* requireVisibleHomeWidget(widgets, id, yield* widgetAccess).pipe(
-            Effect.mapError(toFailure),
-          );
+          yield* requireVisibleHomeWidget(widgets, id, access).pipe(Effect.mapError(toFailure));
+        // T3-CUSTOM(expbkt3): END
         const widget = yield* widgets
           .set({ id, content: { title, elements }, threadId: scope.thread?.threadId })
           .pipe(Effect.mapError(toFailure));

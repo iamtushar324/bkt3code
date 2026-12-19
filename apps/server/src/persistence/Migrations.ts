@@ -703,6 +703,12 @@ const migrationEntries = [
   ],
   [1159, "RemoteDelegatedTaskIndex", () => import("./Migrations/167_RemoteDelegatedTaskIndex.ts")],
   [1160, "TurnPlanningIndexes", () => import("./Migrations/168_TurnPlanningIndexes.ts")],
+  // T3-CUSTOM(expbkt3): existing bound scheduled tasks keep steering after send_mode (1136).
+  [
+    1161,
+    "ScheduledTaskBoundIfBusySteer",
+    () => import("./Migrations/1161_ScheduledTaskBoundIfBusySteer.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
