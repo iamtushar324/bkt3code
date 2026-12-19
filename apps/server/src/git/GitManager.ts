@@ -2753,15 +2753,36 @@ export const make = Effect.gen(function* () {
         : null;
     return { headContext, lookup, skipReason };
   });
+  // A remote URL read under the repository fingerprint, so an unchanged sweep starts no git.
+  const readFingerprintedRemoteUrl = Effect.fn("readFingerprintedRemoteUrl")(function* (
+    cwd: string,
+    branch: string,
+    remoteName: string,
+  ) {
+    const fingerprint = yield* gitStateFingerprints.read(cwd, branch);
+    if (fingerprint === null) return yield* readRemoteUrlNullable(cwd, remoteName);
+    return yield* rememberPrLookupGitState(
+      cwd,
+      `remoteUrl\u0000${remoteName}`,
+      false,
+      readRemoteUrl(cwd, remoteName),
+      undefined,
+      fingerprint,
+    ).pipe(Effect.orElseSucceed(() => null));
+  });
   // T3-CUSTOM(expbkt3): END
 
   // A branch whose upstream is on another forge than the checkout's remotes name (a TanStack
   // Source companion in a GitHub checkout) has its pull request on that forge.
   const branchChangeRequestProvider = Effect.fn("GitManager.branchChangeRequestProvider")(
-    function* (cwd: string, remoteName: string | null) {
+    // T3-CUSTOM(expbkt3): BEGIN the branch lets the remote URL reuse the fingerprinted read.
+    function* (cwd: string, remoteName: string | null, branch?: string) {
       const provider = yield* sourceControlProvider(cwd);
       if (remoteName === null) return provider;
-      const remoteUrl = yield* readRemoteUrlNullable(cwd, remoteName);
+      const remoteUrl = yield* branch === undefined
+        ? readRemoteUrlNullable(cwd, remoteName)
+        : readFingerprintedRemoteUrl(cwd, branch, remoteName);
+      // T3-CUSTOM(expbkt3): END
       const remoteProvider =
         remoteUrl === null ? null : sourceControlDefinitions.recognizeRemote(remoteUrl);
       if (
@@ -2792,7 +2813,12 @@ export const make = Effect.gen(function* () {
     ownerHeadSelector?: string,
     baseBranch?: string,
   ) {
-    const provider = yield* branchChangeRequestProvider(cwd, headContext.remoteName);
+    // T3-CUSTOM(expbkt3): passes the head branch for the fingerprinted remote URL.
+    const provider = yield* branchChangeRequestProvider(
+      cwd,
+      headContext.remoteName,
+      headContext.headBranch,
+    );
     const probe = headBranchProbe(provider, headContext.headSelectors, "open", ownerHeadSelector);
     for (const headSelector of probe.headSelectors) {
       const pullRequests = yield* provider.listChangeRequests({
@@ -2864,7 +2890,12 @@ export const make = Effect.gen(function* () {
   ) {
     const parsedByNumber = new Map<number, PullRequestInfo>();
 
-    const provider = yield* branchChangeRequestProvider(cwd, headContext.remoteName);
+    // T3-CUSTOM(expbkt3): passes the head branch for the fingerprinted remote URL.
+    const provider = yield* branchChangeRequestProvider(
+      cwd,
+      headContext.remoteName,
+      headContext.headBranch,
+    );
     const probe = headBranchProbe(
       provider,
       headContext.headSelectors,

@@ -1159,7 +1159,8 @@ describe("diffThreadShell and applyShellStreamWireOptions", () => {
       expect(yield* decodeStreamItem(wire)).toEqual({
         kind: "project.updated",
         sequence: 2,
-        project,
+        // T3-CUSTOM(expbkt3): the compact wire decodes the fork's project ownership defaults.
+        project: { ...project, ownerUserId: null, memberUserIds: [] },
       });
     }),
   );
