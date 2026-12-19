@@ -62,8 +62,8 @@ export function McpAppCardToolbar(props: {
         <ToolbarButton
           label={
             wide
-              ? gt("Narrow", { $context: "button, returns an app card to the chat column" })
-              : gt("Widen", { $context: "button, draws an app card across the chat" })
+              ? gt({ context: "button, returns an app card to the chat column" })`Narrow`
+              : gt({ context: "button, draws an app card across the chat" })`Widen`
           }
           pressed={wide}
           onClick={onToggleWide}
@@ -76,12 +76,12 @@ export function McpAppCardToolbar(props: {
         </ToolbarButton>
       ) : null}
       {onOpenInPanel ? (
-        <ToolbarButton label={gt("Open in side panel")} onClick={onOpenInPanel}>
+        <ToolbarButton label={gt`Open in side panel`} onClick={onOpenInPanel}>
           <PanelRightIcon className="size-3.5" />
         </ToolbarButton>
       ) : null}
       {props.onFullscreen ? (
-        <ToolbarButton label={gt("Full screen")} onClick={props.onFullscreen}>
+        <ToolbarButton label={gt`Full screen`} onClick={props.onFullscreen}>
           <Maximize2Icon className="size-3.5" />
         </ToolbarButton>
       ) : null}
@@ -95,7 +95,7 @@ export function McpAppOpenInPanelButton(props: { readonly onClick: () => void })
   return (
     <span className="ms-auto flex">
       <Button
-        aria-label={gt("Open in side panel")}
+        aria-label={gt`Open in side panel`}
         size="icon-sm"
         variant="ghost"
         onClick={props.onClick}

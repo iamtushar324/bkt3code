@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { EventId, ThreadId } from "@t3tools/contracts";
@@ -68,7 +69,7 @@ const withSnapshotQuery = <A, E>(
       Layer.provideMerge(importer),
     );
     return yield* use.pipe(Effect.provide(query));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 it.effect("imports a v1 transcript on the writer, then reads the session on the reader", () =>
   withSnapshotQuery(

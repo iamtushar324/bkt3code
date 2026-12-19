@@ -438,10 +438,10 @@ function LegacySettingsSection() {
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Legacy")}>
+      <SettingsSection title={gt`Legacy`}>
         <SettingsSwitchRow
           icon="hammer"
-          label={gt("Plan Mode")}
+          label={gt`Plan Mode`}
           value={planModeEnabled}
           onValueChange={(value) => {
             void savePreferences({ planModeEnabled: value });

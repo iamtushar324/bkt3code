@@ -147,7 +147,7 @@ function ConfiguredSettingsRouteScreen() {
         },
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         // T3-CUSTOM(expbkt3): per-user source-control profiles.
-        usersRow(gt("Users")),
+        usersRow(gt`Users`),
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
@@ -168,7 +168,7 @@ function LocalSettingsRouteScreen() {
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         // T3-CUSTOM(expbkt3): per-user source-control profiles.
-        usersRow(gt("Users")),
+        usersRow(gt`Users`),
       ]}
     />
   );
@@ -366,12 +366,12 @@ function ExperimentsSettingsSection() {
     <View className="gap-3">
       {/* T3-CUSTOM(expbkt3): Toolyard and session callbacks, grouped per server. */}
       <BkAddonsIntegrationsSection />
-      <SettingsSection title={gt("Experimental features")}>
+      <SettingsSection title={gt`Experimental features`}>
         {/* T3-CUSTOM(expbkt3): saved server setting, independent from mobile preferences. */}
         <AgentPlanSubmissionSettingsRow />
         <SettingsSwitchRow
           icon="square.grid.2x2"
-          label={gt("BK sidebar")}
+          label={gt`BK sidebar`}
           value={phaseSidebarEnabled}
           onValueChange={(value) =>
             void savePreferences({ experimentalPhaseSidebarEnabled: value })

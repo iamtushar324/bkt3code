@@ -875,12 +875,10 @@ export function LegacyFeaturesSection() {
   const updateSettings = useUpdateScopedSettings();
 
   return (
-    <SettingsSection id="legacy-features" title={gt("Legacy")}>
+    <SettingsSection id="legacy-features" title={gt`Legacy`}>
       <SettingsRow
         {...searchableSetting("legacy-plan-mode")}
-        description={gt(
-          "Build/Plan, /plan, /default, and Shift+Tab are on by default. Off uses build mode.",
-        )}
+        description={gt`Build/Plan, /plan, /default, and Shift+Tab are on by default. Off uses build mode.`}
         control={
           <Switch
             checked={settings.planModeAvailable}
@@ -909,7 +907,7 @@ export function LegacyFeaturesSection() {
                     }),
               });
             }}
-            aria-label={gt("Plan mode")}
+            aria-label={gt`Plan mode`}
           />
         }
       />

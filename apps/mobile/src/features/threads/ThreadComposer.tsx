@@ -936,17 +936,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const interactionModeControl = canSwitchInteractionMode ? (
     <ComposerInlineControl
       accessibilityHint={
-        interactionMode === "plan" ? gt("Switches to Build mode") : gt("Switches to Plan mode")
+        interactionMode === "plan" ? gt`Switches to Build mode` : gt`Switches to Plan mode`
       }
       accessibilityLabel={
-        interactionMode === "plan" ? gt("Interaction mode: Plan") : gt("Interaction mode: Build")
+        interactionMode === "plan" ? gt`Interaction mode: Plan` : gt`Interaction mode: Build`
       }
       emphasized
       icon={interactionMode === "plan" ? "list.bullet.clipboard" : "hammer"}
       label={
         interactionMode === "plan"
-          ? gt("Plan", { $context: "interaction mode" })
-          : gt("Build", { $context: "interaction mode" })
+          ? gt({ context: "interaction mode" })`Plan`
+          : gt({ context: "interaction mode" })`Build`
       }
       size={usesLargeControls ? "large" : "regular"}
       iconOnly={!compactEditor.isExpanded}

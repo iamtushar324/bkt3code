@@ -501,11 +501,8 @@ describe("ClaudeAdapter subagent ends between turns", () => {
         assert.equal(harness.terminalCount(), 1);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -614,11 +611,8 @@ describe("ClaudeAdapter subagent ends between turns", () => {
         assert.equal(harness.terminalCount(), 1);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -678,11 +672,8 @@ describe("ClaudeAdapter subagent ends between turns", () => {
         assert.deepEqual(reviewUpdates.at(-1), shownAtEnd);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -801,11 +792,8 @@ describe("ClaudeAdapter subagent ends between turns", () => {
         assert.isAbove(resumedEnd, reopened);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),

@@ -599,13 +599,16 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       // T3-CUSTOM(expbkt3): BEGIN project cards must remain direct native
                       // actions inside the form-sheet scroll view.
                       accessible
-                      accessibilityHint={gt("Starts a new task in this project")}
+                      accessibilityHint={gt`Starts a new task in this project`}
                       accessibilityLabel={
                         hasMultipleProjects
-                          ? gt(
-                              "{title}, {count, plural, one {{count} workspace} other {{count} workspaces}}",
-                              { title: scope.title, count: scope.projects.length },
-                            )
+                          ? gt`${{ title: scope.title }}, ${plural(
+                              { count: scope.projects.length },
+                              {
+                                one: part`${{ count: scope.projects.length }} workspace`,
+                                other: part`${{ count: scope.projects.length }} workspaces`,
+                              },
+                            )}`
                           : `${scope.title}, ${selectionTarget.workspaceRoot}`
                       }
                       accessibilityState={{ disabled: reservedDestinationProject !== null }}

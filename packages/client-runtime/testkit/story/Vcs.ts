@@ -369,7 +369,8 @@ export const Vcs = {
   }),
 
   transportActionId: (box: HostRef, cwd: string, actionId: string): string =>
-    createVcsActionTransportId({ environmentId: box.environmentId, cwd }, actionId),
+    // T3-CUSTOM(expbkt3): story targets carry no owning thread.
+    createVcsActionTransportId({ environmentId: box.environmentId, cwd, threadId: null }, actionId),
 
   open(box: HostRef, options: VcsOpenOptions = {}): StoryStep {
     return doStep(`open VCS runtime on ${box.environmentId}`, (state) =>

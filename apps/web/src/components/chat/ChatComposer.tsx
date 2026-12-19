@@ -5346,9 +5346,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               : gt`Type your own answer, or leave this blank to use the selected option`
                           : // T3-CUSTOM(expbkt3): plan mode stays available.
                             showPlanFollowUpPrompt && activeProposedPlan
-                            ? gt(
-                                "Add feedback to refine the plan, or leave this blank to implement it",
-                              )
+                            ? gt`Add feedback to refine the plan, or leave this blank to implement it`
                             : projectSelectionRequired
                               ? gt`Choose a project above to start a thread`
                               : showProviderUnavailable

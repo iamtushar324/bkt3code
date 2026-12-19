@@ -175,12 +175,7 @@ const message = (
 
 describe("prepareSenderIdentity", () => {
   const block = senderIdentityBlock({ owner: alice, sender: bob });
-  const prepare = (
-    text: string,
-    driver: string,
-    lastDelivered: string | undefined = undefined,
-    sender = bob.userId,
-  ) =>
+  const prepare = (text: string, driver: string, lastDelivered?: string, sender = bob.userId) =>
     prepareSenderIdentity({
       message: message(text),
       driver: ProviderDriverKind.make(driver),

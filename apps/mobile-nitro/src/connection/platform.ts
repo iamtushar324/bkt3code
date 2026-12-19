@@ -171,7 +171,11 @@ const layerCapabilities = Layer.succeedContext(
   ).pipe(
     Context.add(
       ClientCapabilities.PrimaryEnvironmentAuth,
-      ClientCapabilities.PrimaryEnvironmentAuth.of({ bearerToken: Effect.succeedNone }),
+      ClientCapabilities.PrimaryEnvironmentAuth.of({
+        bearerToken: Effect.succeedNone,
+        // T3-CUSTOM(expbkt3): mobile does not provide a managed primary credential.
+        dpopAuthorization: Effect.succeedNone,
+      }),
     ),
     Context.add(ClientCapabilities.AnalyticsDevice, { id: Effect.succeedNone }),
     Context.add(

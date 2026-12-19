@@ -482,8 +482,10 @@ export const make = Effect.gen(function* () {
               committedCommand.committed &&
               (planned.success.type === "project.created" ||
                 planned.success.type === "project.deleted" ||
-                planned.success.payload.workspaceRoot !== undefined ||
-                planned.success.payload.trackedFolders !== undefined)
+                // T3-CUSTOM(expbkt3): fork membership events never change the workspace topology.
+                (planned.success.type === "project.meta-updated" &&
+                  (planned.success.payload.workspaceRoot !== undefined ||
+                    planned.success.payload.trackedFolders !== undefined)))
             ) {
               topologyRevision += 1;
             }

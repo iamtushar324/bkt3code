@@ -1,5 +1,5 @@
-// T3-CUSTOM(expbkt3): supervisor behavior for late probes (TEC-1837). Upstream removed the
-// mock-session supervisor suite (#57011), so this file keeps a minimal harness of its own.
+// T3-CUSTOM(expbkt3): supervisor behavior for late probes. Upstream removed the
+// mock-session supervisor suite, so this file keeps a minimal harness of its own.
 import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";

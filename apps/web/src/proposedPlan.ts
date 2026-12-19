@@ -107,13 +107,13 @@ export function resolvePlanFollowUpSubmission(input: { draftText: string; planMa
 
 export function buildPlanImplementationThreadTitle(
   planMarkdown: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const title = proposedPlanTitle(planMarkdown);
   if (!title) {
     return resolve(msg("Implement plan"));
   }
-  return resolve(msg("Implement {title}", { title }));
+  return resolve(msg`Implement ${{ title }}`);
 }
 
 export function buildProposedPlanMarkdownFilename(planMarkdown: string): string {

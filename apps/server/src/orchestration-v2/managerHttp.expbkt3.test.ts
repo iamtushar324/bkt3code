@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 /** T3-CUSTOM(expbkt3): manager routes use native V2 persistence and run receipts. */
+import * as PlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
@@ -122,7 +123,7 @@ const services = Layer.mergeAll(native, stores, registryLayer).pipe(
   ),
   Layer.provideMerge(database),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-manager-v2-" })),
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, PlatformCrypto.layer)),
 );
 const setup = Effect.gen(function* () {
   yield* HttpRouter.serve(managerRouteLayer, { disableListenLog: true, disableLogger: true }).pipe(
@@ -487,7 +488,10 @@ it.effect(
       Effect.provide(
         Layer.mergeAll(
           NodeHttpServer.layerTest,
-          Recovery.layer.pipe(Layer.provideMerge(services), Layer.provide(IdAllocator.layer)),
+          Recovery.layer.pipe(
+            Layer.provideMerge(services),
+            Layer.provide(IdAllocator.layer.pipe(Layer.provide(PlatformCrypto.layerSecureRandom))),
+          ),
         ),
       ),
     ),

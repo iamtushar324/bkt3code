@@ -1095,7 +1095,7 @@ export function AddProjectRepositoryScreen(props: {
           <TextInput
             // T3-CUSTOM(expbkt3): expose the repository source field by purpose,
             // not by a provider-specific placeholder.
-            accessibilityLabel={source === "url" ? gt("Repository URL") : gt("Repository name")}
+            accessibilityLabel={source === "url" ? gt`Repository URL` : gt`Repository name`}
             className="h-12 min-h-12 rounded-[24px] px-4 py-0 text-base leading-snug"
             value={repositoryInput}
             onChangeText={changeRepositoryInput}

@@ -213,12 +213,16 @@ const serve = Effect.gen(function* () {
                   authorizationHeader: `Bearer ${threadToken}`,
                   browserToolsAvailable: false,
                 },
+                // T3-CUSTOM(expbkt3): fork credentials carry their login's expiry.
+                expiresAt: Number.MAX_SAFE_INTEGER,
               }),
             resolve: (presented) =>
               Effect.succeed(presented === threadToken ? threadScope : undefined),
             touch: () => Effect.void,
             revokeProviderSession: () => Effect.void,
             revokeThread: () => Effect.void,
+            // T3-CUSTOM(expbkt3): fork registry revokes credentials on logout.
+            revokeLogin: () => Effect.void,
             revokeAll: Effect.void,
           }),
         ),

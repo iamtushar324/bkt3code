@@ -183,7 +183,7 @@ it.effect(
               PullRequestProviderRegistry.fromProviders([provider]),
             ),
             Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => undefined,
+              resolveLink: () => Effect.succeed(undefined),
               // No web-host resolver, so the remote's own host stands, as upstream's tests mock it.
               get: () => Effect.succeed({} as SourceControlProvider["Service"]),
             }),
@@ -198,6 +198,8 @@ it.effect(
             // Merge settings are read only by merge actions, which this test never runs.
             Layer.mock(ServerSettings.ServerSettingsService)({}),
             SourceControlRateLimit.layer,
+            // Upstream's PullRequestService now draws its ids from SecureRandom.
+            NodeCrypto.layerSecureRandom,
             Layer.effect(PullRequestReadCache.PullRequestReadCache, PullRequestReadCache.make).pipe(
               Layer.provide(KeyValueStore.layerMemory),
               Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

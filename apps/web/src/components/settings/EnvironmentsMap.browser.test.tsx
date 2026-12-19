@@ -7,6 +7,7 @@ import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { resolveEnvironmentAppearance } from "../../state/environmentAppearance";
 import { FleetDetails } from "./EnvironmentsMapDetails";
 import {
   buildFleetGraph,
@@ -26,6 +27,9 @@ vi.mock(import("../../state/environments"), async (original) => ({
       {
         environmentId: EnvironmentId.make("desk"),
         label: "Desk",
+        // T3-CUSTOM(expbkt3): fork presentation fields.
+        connectionLabel: "Desk",
+        appearance: resolveEnvironmentAppearance({ environmentId: "desk", label: "Desk" }),
         displayUrl: "http://localhost:12345",
         relayManaged: false,
         pinned: false,

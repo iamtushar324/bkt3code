@@ -976,12 +976,8 @@ export const layer = Layer.effectContext(
     // record its recency and size so the sweep evicts by what is actually
     // cold. Bookkeeping never fails a save: losing it costs one sweep's
     // accuracy, while failing here would lose the cached thread itself.
-    const recordThreadCacheBookkeeping = (
-      environmentId: EnvironmentId,
-      threadId: ThreadId,
-      sizeChars: number,
-    ) =>
-      Effect.gen(function* () {
+    const recordThreadCacheBookkeeping = Effect.fn("Persistence.recordThreadCacheBookkeeping")(
+      function* (environmentId: EnvironmentId, threadId: ThreadId, sizeChars: number) {
         const nowEpochMs = yield* Clock.currentTimeMillis;
         yield* withDatabase(database, (opened) =>
           recordThreadOpened({
@@ -993,15 +989,18 @@ export const layer = Layer.effectContext(
             sizeChars,
           }),
         );
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not record thread cache bookkeeping.", {
-            environmentId,
-            threadId,
-            error,
-          }),
+      },
+      (effect, environmentId, threadId) =>
+        effect.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Could not record thread cache bookkeeping.", {
+              environmentId,
+              threadId,
+              error,
+            }),
+          ),
         ),
-      );
+    );
     // T3-CUSTOM(expbkt3): END
 
     const targetStore = Persistence.ConnectionTargetStore.of({

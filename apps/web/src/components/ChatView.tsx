@@ -3546,12 +3546,12 @@ export default function ChatView(props: ChatViewProps) {
       "chat.scrollPageUp": ({ event }) => {
         if (event.repeat) return;
         keybindingPageScrollActiveRef.current = true;
-        onComposerPageScrollKeyDownStable("PageUp");
+        onComposerPageScrollKeyDownStable("PageUp", false);
       },
       "chat.scrollPageDown": ({ event }) => {
         if (event.repeat) return;
         keybindingPageScrollActiveRef.current = true;
-        onComposerPageScrollKeyDownStable("PageDown");
+        onComposerPageScrollKeyDownStable("PageDown", false);
       },
       "chat.scrollToEnd": ({ event }) => {
         if (event.repeat) return;

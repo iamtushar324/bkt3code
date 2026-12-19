@@ -864,7 +864,7 @@ export function resolveSidebarThreadStatus(
     baseTopStatus !== null &&
     thread.hasPendingAsyncUserInput &&
     (status === "preparing" || status === "working" || status === "approval" || status === "input")
-      ? { ...baseTopStatus, label: `${baseTopStatus.label} · Question` }
+      ? { ...baseTopStatus, label: gt`${{ status: baseTopStatus.label }} · Question` }
       : baseTopStatus;
   // T3-CUSTOM(expbkt3): END
   return { status, topStatus, isWoke, isUnread };
@@ -1213,9 +1213,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
   // T3-CUSTOM(expbkt3): same menu, reached by holding the row on a touch screen.
-  const longPressContextMenu = useLongPressContextMenu((position: { x: number; y: number }) =>
+  const longPressMenu = useLongPressContextMenu((position: { x: number; y: number }) =>
     onContextMenu(threadRef, position, "mouse"),
   );
+  const { onPointerDown: onLongPressPointerDown, ...longPressContextMenu } = longPressMenu;
+  // T3-CUSTOM(expbkt3): one pointerdown starts both the prefetch and the long press.
+  const handlePointerDown = (event: ReactPointerEvent) => {
+    intentPrefetch.onPointerDown?.();
+    onLongPressPointerDown(event);
+  };
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
@@ -1999,7 +2005,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}
-              onPointerDown={intentPrefetch.onPointerDown}
+              // T3-CUSTOM(expbkt3): shares pointerdown with the long-press menu.
+              onPointerDown={handlePointerDown}
               onDoubleClick={handleDoubleClick}
               onKeyDown={handleKeyDown}
               onContextMenu={handleContextMenu}
@@ -2228,7 +2235,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             onClick={handleClick}
             onPointerEnter={intentPrefetch.onPointerEnter}
             onPointerLeave={intentPrefetch.onPointerLeave}
-            onPointerDown={intentPrefetch.onPointerDown}
+            // T3-CUSTOM(expbkt3): shares pointerdown with the long-press menu.
+            onPointerDown={handlePointerDown}
             onDoubleClick={handleDoubleClick}
             onKeyDown={handleKeyDown}
             onContextMenu={handleContextMenu}

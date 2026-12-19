@@ -41,6 +41,7 @@ it.effect("opens http(s) pages for preview:operate sessions", () =>
             effect.pipe(
               Effect.provideService(EnvironmentAuthenticatedPrincipal, {
                 sessionId: AuthSessionId.make("cli-session"),
+                userId: null, // T3-CUSTOM(expbkt3): an unbound session.
                 subject: "cli",
                 method: "bearer-access-token",
                 scopes: new Set(scopes),

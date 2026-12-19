@@ -28,6 +28,8 @@ const makeBackgroundPolicy = (shouldRunOpportunisticWork: Effect.Effect<boolean>
     BackgroundPolicy.BackgroundPolicy.of({
       reportClientActivity: () => Effect.void,
       removeRpcClient: () => Effect.void,
+      // T3-CUSTOM(expbkt3): the fork's background policy also streams presence changes.
+      streamChanges: Stream.empty,
       snapshot: Effect.die("unused in PortScanner tests"),
       shouldRunScopeWork: () => shouldRunOpportunisticWork,
       shouldRunOpportunisticWork,

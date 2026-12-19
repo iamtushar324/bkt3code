@@ -1,6 +1,7 @@
 // T3-CUSTOM(expbkt3): a restart wakes a settled run whose background shell it cancelled.
 // Upstream (#19750) wakes a settled run for awaited work (a Monitor, a subagent)
 // itself, unmarked; the fork's marked wake covers the background shells it skips.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 import {
@@ -146,7 +147,7 @@ const makeRecovery = (
                 return { committed: true, cancelledEffectCount: 0 } as never;
               }),
           }),
-          IdAllocator.layer,
+          IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
           Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
             runRecoveryOnce: Effect.succeed(false),
           }),

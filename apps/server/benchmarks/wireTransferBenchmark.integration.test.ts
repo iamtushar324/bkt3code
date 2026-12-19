@@ -964,6 +964,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         effect.pipe(
           Effect.provideService(EnvironmentAuthenticatedPrincipal, {
             sessionId: AuthSessionId.make(`wire-bench-http-${mode}`),
+            // T3-CUSTOM(expbkt3): native HTTP principals explicitly carry the operator identity.
+            userId: null,
             subject: sessionSubject,
             method: "browser-session-cookie",
             scopes: new Set([AuthOrchestrationReadScope]),

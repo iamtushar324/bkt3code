@@ -2670,13 +2670,26 @@ export const make = Effect.gen(function* () {
         );
         for (const file of files) {
           // Upstream's reader returns a fresh parse as `update` for the caller to
-          // cache; store it under the same later-read guard scans use.
+          // cache; store it under the same later-read guard scans use. A cold read it
+          // staged for other scans to join is released once this read settles.
+          const coldReadOwner = { token: {}, paths: [] as string[] };
           const { records: parsed, update } = yield* readFileRecords(
             file.path,
             file.size,
             file.mtimeMs,
             provider,
             format,
+            coldReadOwner,
+          ).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                for (const filePath of coldReadOwner.paths) {
+                  if (coldReads.get(filePath)?.owner === coldReadOwner.token) {
+                    coldReads.delete(filePath);
+                  }
+                }
+              }),
+            ),
           );
           if (update !== undefined) {
             const current = fileCache.get(file.path);

@@ -224,7 +224,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           glass
           colorScheme={colorScheme}
           // T3-CUSTOM(expbkt3): distinguish non-blocking compact questions.
-          label={`${isAsync ? `${gt("Async question")} · ` : ""}${gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}`}
+          label={`${isAsync ? `${gt`Async question`} · ` : ""}${gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}`}
           trailingIcon="chevron.up"
         />
       </Pressable>
@@ -244,10 +244,10 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       {isAsync ? (
         <View className="gap-1">
           <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-            {gt("Async question")}
+            {gt`Async question`}
           </Text>
           <Text className="font-sans text-sm text-foreground-muted">
-            {gt("Agent can continue while you decide")}
+            {gt`Agent can continue while you decide`}
           </Text>
         </View>
       ) : null}

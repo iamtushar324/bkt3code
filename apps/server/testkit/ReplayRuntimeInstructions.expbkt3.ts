@@ -6,11 +6,9 @@ import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeI
 const UPSTREAM_RUNTIME_INSTRUCTIONS_END = "</pull_request_linking>";
 
 /**
- * The fork appends blocks (such as `<linear_linking>`) after upstream's last
- * runtime-instruction block. Upstream Muse fixtures record that text verbatim
- * inside `turn/start`, so the recorded prompt must carry the same suffix the
- * running adapter sends. Derived from the live builder so a new fork block, or
- * none at all, needs no change here.
+ * Recorded upstream `turn/start` prompts must carry the blocks the fork appends
+ * after upstream's last runtime-instruction block, as the running adapter sends.
+ * Derived from the live builder, so a changed fork block needs no edit here.
  */
 function forkRuntimeInstructionsSuffix(): string {
   const current = buildRuntimeInstructions({ harness: "replay" });

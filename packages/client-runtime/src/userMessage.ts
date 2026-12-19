@@ -67,7 +67,8 @@ export function withoutVoiceReferences(
 
 export function fileQuotePreview(record: ReviewCommentContextRecord) {
   // A selection within an excerpt can have a zero-based index relative to that excerpt.
-  const firstLine = Number(/^L(\d+)/u.exec(record.rangeLabel)?.[1]) || record.startIndex + 1;
+  // T3-CUSTOM(expbkt3): rangeless plan-review comments carry a null startIndex.
+  const firstLine = Number(/^L(\d+)/u.exec(record.rangeLabel)?.[1]) || (record.startIndex ?? 0) + 1;
   const lines = record.diff.split(/\r?\n/, 2).map((text, offset) => ({
     number: firstLine + offset,
     text,

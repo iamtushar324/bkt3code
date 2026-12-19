@@ -547,6 +547,8 @@ describe("DesktopBackendManager", () => {
         const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
           networkInterfaces: {},
           port: 3773,
+          // T3-CUSTOM(expbkt3): direct tailnet endpoints are gated on network access.
+          networkAccessEnabled: false,
           serveEnabled: true,
           servePort: 8443,
         });

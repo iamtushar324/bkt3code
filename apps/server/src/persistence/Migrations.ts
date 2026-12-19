@@ -23,6 +23,7 @@ import {
 // keyed on `${id}_${name}`, so renumbering reruns them); 46-999 are reserved. Every new migration,
 // fork or upstream, takes the next id above the current maximum (1000+): Migrator.make runs only
 // ids above the highest applied one. Upstream files keep their filename.
+
 // T3-CUSTOM(expbkt3): upstream migration 63 (`063_DropUnusedV1Projections.ts`) is NOT registered:
 // it irreversibly drops V1 projections and checkpoint diff blobs that fork history still reads
 // (ForkLegacyHistory.expbkt3.ts, legacyProjection.expbkt3.ts). Register it at the next free

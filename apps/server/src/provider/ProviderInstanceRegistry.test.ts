@@ -34,6 +34,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream"; // T3-CUSTOM(expbkt3): background policy presence stream.
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -72,6 +73,8 @@ const layerBackgroundPolicyAlwaysRun = Layer.succeed(
   BackgroundPolicy.BackgroundPolicy.of({
     reportClientActivity: () => Effect.void,
     removeRpcClient: () => Effect.void,
+    // T3-CUSTOM(expbkt3): the fork's background policy also streams presence changes.
+    streamChanges: Stream.empty,
     snapshot: Effect.succeed({
       hostPower: {
         source: "unknown",

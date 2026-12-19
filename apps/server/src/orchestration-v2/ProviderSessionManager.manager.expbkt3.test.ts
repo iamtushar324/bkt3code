@@ -41,6 +41,8 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 
 vi.mock("../mcp/UserMcpProfileStore.ts", () => ({ isActiveExternalGrant: vi.fn() }));
 
@@ -180,6 +182,8 @@ function fixture(provider = "codex") {
       Layer.mergeAll(
         IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         ProviderInstallationGate.layer,
+        ThreadCommandExecutor.layer,
+        ThreadViewers.layer,
         FileSystem.layerNoop({}),
         ProviderAdapterRegistry.layerSingle(adapter),
         eventSink,

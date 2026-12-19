@@ -37,12 +37,20 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+// T3-CUSTOM(expbkt3): fork route services the benchmark stubs out.
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
+// T3-CUSTOM(expbkt3): fork route services the benchmark stubs out.
+import { ClerkDirectory } from "../src/auth/ClerkDirectory.ts";
+import { EnvironmentUserService } from "../src/auth/EnvironmentUserService.ts";
+import { OrchestrationAccessControl } from "../src/orchestration-v2/Services/AccessControl.ts";
+import { ProjectionSnapshotQuery } from "../src/orchestration-v2/Services/ProjectionSnapshotQuery.ts";
+import { TurnStartBootstrap } from "../src/orchestration-v2/turnStartBootstrap.expbkt3.ts";
 import * as PairingGrantStore from "../src/auth/PairingGrantStore.ts";
 import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
@@ -494,6 +502,8 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
           )(() =>
             Effect.succeed({
               sessionId: AuthSessionId.make(`wire-bench-${input.mode}`),
+              // T3-CUSTOM(expbkt3): sessions carry the operator identity explicitly.
+              userId: null,
               subject: input.sessionSubject,
               method: "bearer-access-token",
               scopes: [...AuthEnvironmentScope.literals],
@@ -777,6 +787,12 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
   return Layer.mergeAll(
     ThreadLaunchService.layer,
     layerThreadWorktreeRestore,
+    // T3-CUSTOM(expbkt3): retained fork routes need these; the benchmark never calls them.
+    Layer.mock(OrchestrationAccessControl)({ actorFor: () => Option.none() }),
+    Layer.mock(ProjectionSnapshotQuery)({}),
+    Layer.mock(TurnStartBootstrap)({}),
+    Layer.mock(ClerkDirectory)({ enabled: false, descriptor: null }),
+    Layer.mock(EnvironmentUserService)({}),
     VcsStatusBroadcaster.layer.pipe(
       Layer.provide(
         Layer.succeed(

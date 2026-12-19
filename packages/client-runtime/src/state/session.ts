@@ -17,6 +17,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom } from "effect/reactivity";
+// T3-CUSTOM(expbkt3): BEGIN — imports for fetchOrchestrationUsers below.
+import { HttpClient } from "effect/http";
+import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
+import * as ManagedRelay from "../relay/managedRelay.ts";
+import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
+// T3-CUSTOM(expbkt3): END
 
 import type * as EnvironmentRegistry from "../connection/registry.ts";
 import type { PreparedConnection } from "../connection/model.ts";
@@ -30,6 +36,8 @@ import {
   initialConfigChanges,
   loadEnvironmentSessionState,
   preparedConnectionChanges,
+  // T3-CUSTOM(expbkt3): the org user directory atom reports a missing HTTP client the same way.
+  SessionHttpClientUnavailable,
   transportSessionChanges,
 } from "./environmentSessions.ts";
 
@@ -94,6 +102,8 @@ const sharedOrDirectSessionStream = <A>(
   );
 
 // T3-CUSTOM(expbkt3): BEGIN
+const ORCHESTRATION_USERS_TIMEOUT_MS = 6_000;
+
 /**
  * The org user directory for one environment, via `/api/orchestration/users`.
  * These are org-level `UserId`s (thread owners and members), not the
@@ -116,7 +126,7 @@ export const fetchOrchestrationUsers = Effect.fn("clientRuntime.state.fetchOrche
       group: "orchestration",
       method: "GET",
       url: (urls) => urls.users(),
-      timeoutMs: input.timeoutMs ?? DEFAULT_SESSION_STATE_TIMEOUT_MS,
+      timeoutMs: input.timeoutMs ?? ORCHESTRATION_USERS_TIMEOUT_MS,
       request: ({ client, headers }) => client.users({ headers }),
     });
   },

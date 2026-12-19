@@ -11,7 +11,7 @@ export function McpAppFullscreenButton(props: { readonly onPress: () => void }) 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Full screen")}
+      accessibilityLabel={gt`Full screen`}
       hitSlop={8}
       className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
       onPress={props.onPress}

@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): retained BK behavior at the native V2 boundary.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -30,6 +31,7 @@ import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts
 import * as ServerSettings from "../serverSettings.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -163,8 +165,13 @@ it.effect(
         // Upstream's orchestrator resolves task folders for thread workspaces.
         TaskFolderStore.layer.pipe(Layer.provide(Layer.merge(database, NodeServices.layer))),
         NodeServices.layer,
+        // Upstream's orchestrator tracks background compactions.
+        BackgroundCompactionService.layer,
       );
-      const layer = Orchestrator.layer.pipe(Layer.provideMerge(dependencies));
+      const layer = Orchestrator.layer.pipe(
+        Layer.provideMerge(dependencies),
+        Layer.provideMerge(NodeCrypto.layer),
+      );
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const projections = yield* ProjectionStore.ProjectionStoreV2;

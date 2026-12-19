@@ -32,10 +32,13 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
@@ -237,7 +240,13 @@ function fixture(
       Layer.mergeAll(
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent: write, write }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
-          getTurnStartContext: () => Effect.succeed({ ...projection, hasConversation: true }),
+          getTurnStartContext: () =>
+            Effect.succeed({
+              ...projection,
+              hasConversation: true,
+              omittedCompletedRuns: false,
+              routableSubagents: [],
+            }),
           getRuntimeRecoveryProjection: () => Effect.succeed(projection),
           getRun: (_threadId, id) =>
             Effect.sync(() => projection.runs.find((candidate) => candidate.id === id)),
@@ -291,8 +300,13 @@ function fixture(
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "no-script" }),
         }),
-        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({ pendingSetup: () => Effect.undefined }),
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+        BackgroundCompactionService.layer,
+        // No launch slot is passed, so only settling a denied start reaches the launches.
+        Layer.mock(DelegateLaunches.DelegateLaunches)({ finish: () => Effect.void }),
+        // The fixture thread has no worktree; its project has no root, so no lease is taken.
+        Layer.mock(ProjectStore.ProjectStoreV2)({ get: () => Effect.succeedNone }),
         layerNoTaskFolders,
         FileSystem.layerNoop({}),
         // The service resolves managed worktree paths at construction, as upstream's fixture provides.

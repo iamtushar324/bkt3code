@@ -164,7 +164,7 @@ describe("periodic pull-request sweep rotation", () => {
               listShells: () => Effect.succeed([project(idle), project(active)]),
             }),
             Layer.mock(GitManager.GitManager)({}),
-            Layer.mock(PullRequestService.PullRequestService)({}),
+            Layer.mock(PullRequestService.PullRequestService)({ pollsChecks: () => false }),
             // No repository identity: the group ends right after this lookup.
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: (root) =>

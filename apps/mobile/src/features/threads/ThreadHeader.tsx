@@ -136,7 +136,7 @@ export function ThreadHeader(props: {
     ...(smartGit.visible
       ? [
           {
-            accessibilityLabel: gt("{action}: ask the agent", { action: smartGit.intent.label }),
+            accessibilityLabel: gt`${{ action: smartGit.intent.label }}: ask the agent`,
             icon: smartGit.icon,
             selected: smartGit.intent.highlighted,
             onPress: smartGit.run,
@@ -146,7 +146,7 @@ export function ThreadHeader(props: {
     ...(props.threadCostHeader
       ? [
           {
-            accessibilityLabel: gt("Session cost {cost}", { cost: props.threadCostHeader.label }),
+            accessibilityLabel: gt`Session cost ${{ cost: props.threadCostHeader.label }}`,
             icon: "dollarsign.circle" as const,
             onPress: props.threadCostHeader.onPress,
           },

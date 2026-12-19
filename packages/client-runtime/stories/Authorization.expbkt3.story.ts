@@ -1,5 +1,5 @@
 // T3-CUSTOM(expbkt3): session fencing and the current Clerk identity travel together. Ported
-// from the fork test in the authorization layer suite that upstream replaced with stories (#57011).
+// from the fork test in the authorization layer suite that upstream replaced with stories.
 import { describe, expect, it } from "@effect/vitest";
 
 import * as TokenStore from "../src/authorization/tokenStore.ts";

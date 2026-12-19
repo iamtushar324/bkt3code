@@ -367,7 +367,11 @@ export default function DiffPanel({
     visible && activeThread !== null && activeThread !== undefined && activeCwd != null
       ? vcsEnvironment.status({
           environmentId: activeThread.environmentId,
-          input: { cwd: activeCwd, threadId: activeThread.id }, // T3-CUSTOM(expbkt3): thread-scoped source-control identity/lineage.
+          // T3-CUSTOM(expbkt3): thread-scoped source-control identity/lineage (server threads only).
+          input: {
+            cwd: activeCwd,
+            ...(threadRef !== null ? { threadId: threadRef.threadId } : {}),
+          },
         })
       : null,
   );

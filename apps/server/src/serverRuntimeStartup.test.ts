@@ -179,6 +179,7 @@ const localStatusDetails = (
   hasOriginRemote: true,
   isDefaultBranch: true,
   branch: "main",
+  baseRef: null, // T3-CUSTOM(expbkt3): fork branch lineage.
   upstreamRef: "origin/main",
   hasWorkingTreeChanges: false,
   workingTree: { files: [], insertions: 0, deletions: 0 },

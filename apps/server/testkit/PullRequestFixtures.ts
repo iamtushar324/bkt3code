@@ -189,6 +189,8 @@ export function backgroundPolicyTestLayer(
     shouldRunScopeWork: () => Effect.succeed(true),
     shouldRunOpportunisticWork: Effect.succeed(true),
     shouldRunHostWork: Effect.succeed(true),
+    // T3-CUSTOM(expbkt3): the fork's presence feed is a required member.
+    streamChanges: Stream.never,
     ...overrides,
   });
 }

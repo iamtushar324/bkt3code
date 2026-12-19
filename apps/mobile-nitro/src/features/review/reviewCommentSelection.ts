@@ -52,17 +52,24 @@ export const reviewCommentSelectionAtom = Atom.make(EMPTY_REVIEW_COMMENT_SELECTI
 );
 
 /** A pending comment as the diff draws it under its lines. */
-export function inlineReviewComment({ record }: PendingReviewComment): ReviewInlineComment {
-  return {
-    id: record.contextId,
-    sectionId: record.sectionId,
-    sectionTitle: record.sectionTitle,
-    filePath: record.filePath,
-    startIndex: record.startIndex,
-    endIndex: record.endIndex,
-    rangeLabel: record.rangeLabel,
-    text: record.text,
-    diff: record.diff,
-    ...(record.fenceLanguage === undefined ? {} : { fenceLanguage: record.fenceLanguage }),
-  };
+// T3-CUSTOM(expbkt3): a comment without a resolved line range is not drawn in the diff.
+export function inlineReviewComment({
+  record,
+}: PendingReviewComment): ReadonlyArray<ReviewInlineComment> {
+  const { startIndex, endIndex } = record;
+  if (startIndex === null || endIndex === null) return [];
+  return [
+    {
+      id: record.contextId,
+      sectionId: record.sectionId,
+      sectionTitle: record.sectionTitle,
+      filePath: record.filePath,
+      startIndex,
+      endIndex,
+      rangeLabel: record.rangeLabel,
+      text: record.text,
+      diff: record.diff,
+      ...(record.fenceLanguage === undefined ? {} : { fenceLanguage: record.fenceLanguage }),
+    },
+  ];
 }

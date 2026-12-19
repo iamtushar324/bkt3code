@@ -13681,7 +13681,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         context,
       }).pipe(
-        Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+        ),
       );
       if (runtimeRequest === undefined) {
         return yield* new OrchestratorDispatchError({

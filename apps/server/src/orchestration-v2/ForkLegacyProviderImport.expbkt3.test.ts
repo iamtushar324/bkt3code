@@ -1,4 +1,5 @@
 /** T3-CUSTOM(expbkt3): legacy resume boundaries must retain the provider's native protocol. */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 
 const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer).pipe(
+  Layer.provide(NodeCrypto.layerDigest),
   Layer.provideMerge(SqlitePersistenceMemory),
 );
 const sink = EventSink.layer.pipe(Layer.provideMerge(stores));

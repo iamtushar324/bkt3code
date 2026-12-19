@@ -120,6 +120,8 @@ function makeTestWorkflowService(
     createRef: () => unimplemented("createRef"),
     switchRef: () => unimplemented("switchRef"),
     renameBranch: () => unimplemented("renameBranch"),
+    // T3-CUSTOM(expbkt3): fork worktree branch listing.
+    listWorktreeBranchNames: () => unimplemented("listWorktreeBranchNames"),
     ...overrides,
   });
 }
@@ -330,6 +332,8 @@ function layerBackgroundPolicy(shouldRunScopeWork: (scope: BackgroundScope) => b
     BackgroundPolicy.BackgroundPolicy.of({
       reportClientActivity: () => Effect.void,
       removeRpcClient: () => Effect.void,
+      // T3-CUSTOM(expbkt3): the fork's background policy also streams presence changes.
+      streamChanges: Stream.empty,
       snapshot: Effect.succeed({
         hostPower: {
           source: "unknown",

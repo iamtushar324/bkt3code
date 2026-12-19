@@ -205,7 +205,8 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           (comment) =>
             comment.record.sectionId === section?.id && comment.record.text.trim().length > 0,
         )
-        .map(inlineReviewComment),
+        // T3-CUSTOM(expbkt3): rangeless comments yield no inline comment.
+        .flatMap(inlineReviewComment),
     [pending, section?.id],
   );
   const data = useMemo(

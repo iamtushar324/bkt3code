@@ -1228,7 +1228,7 @@ export const layer: Layer.Layer<
       const denyBackgroundStart = Effect.fn("backgroundTurnGrant.denyStart")(function* (
         detail: string,
       ) {
-        yield* settleRunBeforeStart({
+        yield* writeBeforeStart({
           run,
           rootNode,
           attempt,

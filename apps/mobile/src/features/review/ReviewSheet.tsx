@@ -761,7 +761,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
           <Text className="text-xs leading-normal text-foreground-muted">{error}</Text>
           {/* T3-CUSTOM(expbkt3): BEGIN — retry an unavailable review without leaving the sheet. */}
           <Pressable
-            accessibilityLabel={gt("Retry review")}
+            accessibilityLabel={gt`Retry review`}
             accessibilityRole="button"
             className="mt-3 self-start rounded-md bg-primary px-3 py-2"
             onPress={() => void refreshSelectedSection()}

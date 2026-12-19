@@ -240,6 +240,7 @@ export const toolyardIntegrationLayer = Layer.effect(
           Effect.flatMap(decodePullEvents),
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients match on its fixed code
               new PersonalMcpSettingsError({
                 operation: "pull-callback",
                 message: "callback_pull_unavailable_or_invalid",
@@ -271,6 +272,7 @@ export const toolyardIntegrationLayer = Layer.effect(
           Effect.flatMap(decodeCallbackInspection),
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients match on its fixed code
               new PersonalMcpSettingsError({
                 operation: "inspect-callback",
                 message: "callback_history_unavailable_or_invalid",

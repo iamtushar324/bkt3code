@@ -542,6 +542,8 @@ export function relocateDiffReviewComment(
     ? buildDiffReviewComment({ ...comment, fileDiff, range: comment.selection })
     : null;
   if (inPlace && quoted(inPlace.diff) === quoted(comment.diff)) return inPlace;
+  // T3-CUSTOM(expbkt3): a rangeless comment cannot be placed on a diff line.
+  if (comment.startIndex === null) return null;
   const rows = buildDiffReviewLines(fileDiff, !fileDiff.isPartial);
   const found = findDiffExcerpt(rows, comment.diff, comment.startIndex);
   if (!found) return null;

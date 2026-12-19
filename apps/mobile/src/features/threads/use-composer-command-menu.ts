@@ -884,7 +884,8 @@ export function useComposerCommandMenu({
       selectedProviderStatus?.showInteractionModeToggle !== false
     ) {
       const mode: ProviderInteractionMode = item.command === "plan" ? "plan" : "default";
-      clearTriggerThen(() => onUpdateInteractionMode(mode));
+      clearTrigger();
+      onUpdateInteractionMode(mode);
       return;
     }
     // T3-CUSTOM(expbkt3): END

@@ -78,6 +78,7 @@ export function makeForkCompatibilityTestLayer(name: string) {
           }).pipe(Effect.orDie),
         create: () => Effect.die("unused"),
         bootstrap: () => Effect.die("unused"),
+        finishClone: () => Effect.die("unused"),
         update: () => Effect.die("unused"),
         delete: () => Effect.die("unused"),
         getById: () => Effect.die("unused"),
@@ -99,6 +100,7 @@ export function makeForkCompatibilityTestLayer(name: string) {
             Effect.flatMap((projects) => Effect.forEach(projects, enrich, { concurrency: 2 })),
             Effect.orDie,
           ),
+        topologyRevision: Effect.succeed(0),
       });
     }),
   ).pipe(Layer.provide(infrastructure));

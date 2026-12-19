@@ -629,6 +629,7 @@ function makeThread(overrides: Partial<ThreadShell> = {}): ThreadShell {
     forkedFrom: null,
     linkOrigin: null,
     delegatedFrom: null,
+    handoff: null,
     workflowRun: null,
     pendingBackgroundTasks: [],
     providerInstanceHistory: [],

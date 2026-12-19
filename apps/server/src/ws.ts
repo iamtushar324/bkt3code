@@ -128,6 +128,8 @@ import {
   type MessageId,
   type AcpRegistryDisableProviderInput,
   type AcpRegistryListProvidersInput,
+  // T3-CUSTOM(expbkt3): the fork's ACP project access check takes this input's project id.
+  type AcpRegistryListSessionsInput,
   type AcpRegistrySetProviderInput,
   OrchestrationGetFullThreadDiffError,
   OrchestrationSearchThreadsError,
@@ -2343,11 +2345,16 @@ const ForkWsAccess = Context.Reference<ForkWsAccessShape>("t3/fork/ws/ForkWsAcce
 export const layerForkWsAccessUnrestricted = Layer.succeed(ForkWsAccess, {
   actorUserId: null,
   scopeCheck: (group) => group,
+  // oxlint-disable-next-line effecttsgo/effect-fn-opportunity -- pass-through stub; a traced span adds nothing
   requireThreadAccess: () => Effect.void,
   visibleShellThreads: (threads) => threads,
+  // oxlint-disable-next-line effecttsgo/effect-fn-opportunity -- pass-through stub; a traced span adds nothing
   authorizeNativeCommand: () => Effect.void,
+  // oxlint-disable-next-line effecttsgo/effect-fn-opportunity -- pass-through stub; a traced span adds nothing
   withNativeActor: (effect) => effect,
+  // oxlint-disable-next-line effecttsgo/effect-fn-opportunity -- pass-through stub; a traced span adds nothing
   withThreadActionLock: (_threadId, effect) => effect,
+  // oxlint-disable-next-line effecttsgo/effect-fn-opportunity -- pass-through stub; a traced span adds nothing
   withThreadSourceControlEnvironment: (input) => Effect.succeed(input),
   withThreadSourceControlStream: (_threadId, stream) => stream,
 });
@@ -3557,6 +3564,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
           forkAccess.requireThreadAccess(ThreadId.make(input.threadId)).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the wire error has no cause field
                 new EnvironmentAuthorizationError({
                   message: "Thread not found.",
                   requiredScope: RpcAuthorization.requiredScopeForRpcMethod(
@@ -3655,7 +3663,7 @@ const layerWsRpc = (
       );
       const orchestrationEngine = {
         ...nativeOrchestrator,
-        dispatch: (command: OrchestrationV2Command) =>
+        dispatch: (command: Parameters<typeof nativeOrchestrator.dispatch>[0]) =>
           nativeOrchestrator.dispatch(command, { actorUserId }),
       };
       const legacyEngine = yield* OrchestrationEngine.OrchestrationEngineService;
@@ -4098,12 +4106,14 @@ const layerWsRpc = (
         requireThreadAccess(threadId).pipe(
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the wire error has no cause field
               new EnvironmentAuthorizationError({ message: "Thread not found.", requiredScope }),
           ),
         );
       const requireHandoffThreadAccess = (threadId: ThreadId) =>
         requireThreadAccess(threadId).pipe(
           Effect.mapError(
+            // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the denial detail must not reach the client
             () => new ThreadHandoffError({ reason: "not_found", message: "Thread not found." }),
           ),
         );
@@ -4120,6 +4130,7 @@ const layerWsRpc = (
                 Effect.map((shell) => shell?.projectId ?? null),
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- a failed shell read reads as a missing thread; the wire error has no cause field
                     new EnvironmentAuthorizationError({
                       message: "Thread not found.",
                       requiredScope: "orchestration:operate",
@@ -4147,6 +4158,7 @@ const layerWsRpc = (
         const settings = yield* serverSettings.getSettings.pipe(
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed settings read
               new SourceControlProfileError({
                 operation: "resolve-profile",
                 reason: "profile-persist-failed",
@@ -4212,6 +4224,7 @@ const layerWsRpc = (
         const thread = yield* projectionSnapshotQuery.getThreadShellById(threadId).pipe(
           Effect.mapError(
             () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed thread read
               new SourceControlProfileError({
                 operation: "resolve-thread-profile",
                 reason: "thread-not-found",
@@ -4260,6 +4273,7 @@ const layerWsRpc = (
             : requireThreadAccess(threadId).pipe(
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the wire error has no cause field
                     new EnvironmentAuthorizationError({
                       message: "Thread not found.",
                       requiredScope: "orchestration:read",
@@ -4339,6 +4353,7 @@ const layerWsRpc = (
           const settings = yield* serverSettings.getSettings.pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed settings read
                 new SourceControlProfileError({
                   operation: "resolve-terminal-profile",
                   reason: "profile-persist-failed",
@@ -4353,6 +4368,7 @@ const layerWsRpc = (
           const thread = yield* projectionSnapshotQuery.getThreadShellById(threadId).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed thread read
                 new SourceControlProfileError({
                   operation: "resolve-terminal-profile",
                   reason: "thread-not-found",
@@ -4884,6 +4900,7 @@ const layerWsRpc = (
             requireThreadAccess(input.threadId).pipe(
               Effect.mapError(
                 () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the wire error has no cause field
                   new EnvironmentAuthorizationError({
                     message: "Thread not found.",
                     requiredScope: "orchestration:read",
@@ -4982,6 +4999,7 @@ const layerWsRpc = (
             // T3-CUSTOM(expbkt3): only members who can access the thread answer its secret
             // requests; a denied caller sees the same reason as a missing request.
             Effect.andThen(requireThreadAccess(input.threadId)),
+            // oxlint-disable-next-line t3code/require-error-cause -- a denied caller sees the same reason as a missing request; the denial detail must not reach the client
             Effect.mapError(() => new SecretRequestError({ reason: "not_found" })),
             Effect.andThen(secretRequests.answer(input)),
           ),
@@ -4989,6 +5007,7 @@ const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             // T3-CUSTOM(expbkt3): only members who can access the thread store its secrets.
             Effect.andThen(requireThreadAccess(input.threadId)),
+            // oxlint-disable-next-line t3code/require-error-cause -- a denied caller sees the same reason as a missing request; the denial detail must not reach the client
             Effect.mapError(() => new SecretRequestError({ reason: "not_found" })),
             Effect.andThen(random.uuidV4().pipe(Effect.orDie)),
             Effect.flatMap((requestKey) =>
@@ -5005,6 +5024,7 @@ const layerWsRpc = (
           // T3-CUSTOM(expbkt3): only members who can access the thread answer its feedback cards;
           // a denied caller sees the same reason as a missing card.
           requireThreadAccess(input.threadId).pipe(
+            // oxlint-disable-next-line t3code/require-error-cause -- a denied caller sees the same reason as a missing card; the denial detail must not reach the client
             Effect.mapError(() => new AgentFeedbackRequestError({ reason: "not_found" })),
             Effect.andThen(feedbackStore.answer(input)),
           ),
@@ -5701,6 +5721,7 @@ const layerWsRpc = (
                 }).pipe(
                   Effect.mapError(
                     () =>
+                      // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the denial detail must not reach the client
                       new ThreadWorkspaceService.ThreadWorkspaceError({
                         reason: "Thread not found.",
                       }),
@@ -5838,6 +5859,7 @@ const layerWsRpc = (
           requireThreadAccess(input.threadId).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- thread access denial reads as a missing thread; the wire error has no cause field
                 new EnvironmentAuthorizationError({
                   message: "Thread not found.",
                   requiredScope: "orchestration:operate",

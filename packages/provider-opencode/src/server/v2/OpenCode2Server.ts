@@ -261,6 +261,15 @@ export const make = Effect.fn("OpenCode2Server.makeIsolated")(function* (
     ),
     // A configured URL never isolates, and the machine catalog follows only the shared daemon.
     forget: shared.forget,
+    // An update must stop every idle owned daemon, isolated ones included.
+    closeIdle: Effect.suspend(() =>
+      Effect.forEach([shared, ...isolated.values()], (server) => server.closeIdle, {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+    ),
+    // Usage refreshes borrow the shared daemon, so only its state matters.
+    isRunning: shared.isRunning,
     connections: shared.connections,
   });
 });

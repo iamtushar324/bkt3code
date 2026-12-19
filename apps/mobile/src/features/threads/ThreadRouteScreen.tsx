@@ -393,11 +393,7 @@ function ThreadUnavailableScreen(props: {
         onPress={props.onOpenConnections}
       />
       {/* T3-CUSTOM(expbkt3): give a missing deep-linked thread a visible route escape. */}
-      <ThreadRouteButton
-        tone="secondary"
-        label={gt("Go to threads")}
-        onPress={props.onGoToThreads}
-      />
+      <ThreadRouteButton tone="secondary" label={gt`Go to threads`} onPress={props.onGoToThreads} />
     </ThreadRouteMessage>
   );
 }

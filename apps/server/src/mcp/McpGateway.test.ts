@@ -240,6 +240,8 @@ const registry = Layer.succeed(
     touch: () => Effect.void,
     revokeProviderSession: () => Effect.void,
     revokeThread: () => Effect.void,
+    // T3-CUSTOM(expbkt3): fork registry revokes credentials on logout.
+    revokeLogin: () => Effect.void,
     revokeAll: Effect.void,
   }),
 );

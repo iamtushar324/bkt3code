@@ -57,8 +57,8 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
   // T3-CUSTOM(expbkt3): plan mode stays available (Build/Plan toggle).
   const interactionModeTooltip =
     props.interactionMode === "plan"
-      ? gt("Plan mode. Click to return to normal build mode")
-      : gt("Default mode. Click to enter plan mode");
+      ? gt`Plan mode. Click to return to normal build mode`
+      : gt`Default mode. Click to enter plan mode`;
   const interactionModeToggle = props.showInteractionModeToggle ? (
     <Tooltip>
       <TooltipTrigger
@@ -91,7 +91,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
           data-composer-control-label
           className={size === "xs" ? "sr-only" : "sr-only sm:not-sr-only"}
         >
-          {props.interactionMode === "plan" ? gt("Plan") : gt("Build")}
+          {props.interactionMode === "plan" ? gt`Plan` : gt`Build`}
         </span>
       </TooltipTrigger>
       <TooltipPopup side="top">{interactionModeTooltip}</TooltipPopup>

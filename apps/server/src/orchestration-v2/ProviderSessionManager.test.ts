@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  MessageId, // T3-CUSTOM(expbkt3): queued sender and runtime credential isolation.
   UserId, // T3-CUSTOM(expbkt3): queued sender and runtime credential isolation.
   EnvironmentId,
   EventId,

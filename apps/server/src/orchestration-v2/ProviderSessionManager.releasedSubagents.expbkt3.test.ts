@@ -1,6 +1,8 @@
 // T3-CUSTOM(expbkt3): a released provider session settles the subagents it leaves open.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   NodeId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Subagent,
@@ -37,6 +39,8 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -283,15 +287,16 @@ function fixture(
   const layer = ProviderSessionManager.layerWithOptions({
     // The clock moves in these tests; idle release must not run on its own.
     idleTimeoutMs: 24 * 60 * 60 * 1000,
-    configureMcp: false,
   }).pipe(
     Layer.provide(
       // The manager forwards command output through the hub, fed by the same mocks.
       CommandOutputHub.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            IdAllocator.layer,
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
             ProviderInstallationGate.layer,
+            ThreadCommandExecutor.layer,
+            ThreadViewers.layer,
             FileSystem.layerNoop({}),
             ProviderAdapterRegistry.layerSingle(adapter),
             Layer.mock(EventSink.EventSinkV2)({
@@ -303,6 +308,8 @@ function fixture(
             }),
             Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({}),
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getThread: (threadId) =>
+                Effect.fail(new ProjectionStore.ProjectionStoreThreadNotFoundError({ threadId })),
               getThreadRecords: (threadId) =>
                 Effect.succeed({
                   thread: { id: threadId },
@@ -329,7 +336,25 @@ function fixture(
                   : Effect.succeed(found);
               },
             }),
+            // Every open now issues an MCP credential; these tests only need one to exist.
             Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              inspectUpstreamServers: () => Effect.succeed(undefined),
+              resolve: () => Effect.succeed(undefined),
+              issue: (request) =>
+                Effect.succeed({
+                  config: {
+                    environmentId: EnvironmentId.make("environment"),
+                    threadId: request.threadId,
+                    providerInstanceId: request.providerInstanceId,
+                    providerSessionId: `credential-${request.threadId}`,
+                    actorUserId: request.actorUserId ?? null,
+                    endpoint: "http://localhost/mcp",
+                    authorizationHeader: `Bearer credential-${request.threadId}`,
+                    upstreamServers: [],
+                    browserToolsAvailable: false,
+                  },
+                  expiresAt: Number.MAX_SAFE_INTEGER,
+                }),
               revokeThread: () => Effect.void,
               revokeProviderSession: () => Effect.void,
             }),

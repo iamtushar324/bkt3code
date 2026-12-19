@@ -128,7 +128,11 @@ const makeHandler = Effect.gen(function* () {
     // Only a provider session's own credential: outside MCP clients and linked environments
     // authenticate to /mcp, never to a user's upstreams.
     const bearer = parseBearerToken(request) ?? "";
-    const scope = yield* registry.resolve(bearer);
+    // T3-CUSTOM(expbkt3): the fork's registry also resolves thread-less client credentials; they
+    // never reach a user's upstreams, so they are refused like an unknown credential.
+    const resolved = yield* registry.resolve(bearer);
+    const scope =
+      resolved?.thread === undefined ? undefined : { ...resolved, thread: resolved.thread };
     if (scope === undefined) {
       yield* Effect.logWarning("mcp-gateway.refused", { server: name, reason: "credential" });
       return HttpServerResponse.jsonUnsafe(
@@ -226,7 +230,9 @@ const makeHandler = Effect.gen(function* () {
     const authorized = Effect.gen(function* () {
       const current = yield* registry.resolve(bearer);
       return (
-        current?.thread.providerSessionId === scope.thread.providerSessionId &&
+        // T3-CUSTOM(expbkt3): a thread-less (client) credential is never this session.
+        current?.thread !== undefined &&
+        current.thread.providerSessionId === scope.thread.providerSessionId &&
         current.thread.threadId === scope.thread.threadId &&
         (yield* route.active) &&
         (yield* stillAllowed(scope.thread.threadId, upstream))

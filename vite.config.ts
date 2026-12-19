@@ -1621,7 +1621,7 @@ export default defineConfig({
             {
               paths: [
                 ...RESTRICTED_IMPORT_PATHS.filter(
-                  (entry) => !("importNames" in entry && entry.importNames.includes("FlatList")),
+                  (entry) => !("importNames" in entry && entry.importNames?.includes("FlatList")),
                 ),
                 RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS,
               ],

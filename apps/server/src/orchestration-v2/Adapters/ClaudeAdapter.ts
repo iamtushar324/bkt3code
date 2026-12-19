@@ -1,7 +1,7 @@
 // T3-CUSTOM(expbkt3): live artifact cards come from t3-code.
 import { LIVE_ARTIFACT_TOOL_NAME } from "@t3tools/shared/liveArtifact.expbkt3";
 // T3-CUSTOM(expbkt3): account policies consume native SDK rate-limit frames.
-import { EventId } from "@t3tools/contracts";
+import { EventId, ProviderDriverKind } from "@t3tools/contracts";
 import { emitForkProviderEvent } from "../../provider/ForkProviderSessions.expbkt3.ts";
 // T3-CUSTOM(expbkt3): sender identity, personal MCP and sticky Claude account placement.
 import {

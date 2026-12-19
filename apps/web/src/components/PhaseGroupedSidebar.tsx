@@ -1077,6 +1077,8 @@ interface PhaseThreadRowProps {
   // T3-CUSTOM(expbkt3): END
   readonly active: boolean;
   readonly orderedThreadKeys: ReadonlyArray<string>;
+  // The open thread anchors a new selection; read at click time so rows do not re-render on navigation.
+  readonly readOpenThreadKey: () => string | null;
   readonly jumpLabel: string | null;
   readonly renaming: boolean;
   readonly renameTitle: string;
@@ -1219,6 +1221,7 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
     worktreeSharedSummary,
     active,
     orderedThreadKeys,
+    readOpenThreadKey,
     jumpLabel,
     renaming,
     renameTitle,
@@ -1284,7 +1287,6 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
   const toggleThread = useThreadSelectionStore((state) => state.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((state) => state.rangeSelectTo);
   const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
-  const setAnchor = useThreadSelectionStore((state) => state.setAnchor);
   const lastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const markThreadUnread = useUiStateStore((state) => state.markThreadUnread);
   // T3-CUSTOM(expbkt3): the native visit watermark converges across devices.
@@ -1502,19 +1504,21 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
 
   const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const modifierClick = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+    const routeKey = readOpenThreadKey();
+    const openThreadKey =
+      routeKey !== null && orderedThreadKeys.includes(routeKey) ? routeKey : null;
     if (modifierClick) {
       event.preventDefault();
-      toggleThread(threadKey);
+      toggleThread(threadKey, openThreadKey);
       return;
     }
     if (event.shiftKey) {
       event.preventDefault();
-      rangeSelectTo(threadKey, orderedThreadKeys);
+      rangeSelectTo(threadKey, orderedThreadKeys, openThreadKey);
       return;
     }
     if (isTrailingDoubleClick(event.detail)) return;
     if (useThreadSelectionStore.getState().hasSelection()) clearSelection();
-    setAnchor(threadKey);
     onNavigate(threadRef);
   };
 
@@ -4027,6 +4031,7 @@ export function PhaseGroupedSidebar() {
   // One parking command per thread at a time: a double click must not
   // dispatch a second settle that fails and toasts a false error.
   const parkingThreadKeysRef = useRef(new Set<string>());
+  const readOpenThreadKey = useCallback(() => routeThreadKeyRef.current, []);
   // Parking the thread you are looking at moves you forward to the next
   // lifecycle row — never into a shelf, since that is what you just left.
   const planForwardNavigation = useCallback(
@@ -4283,6 +4288,7 @@ export function PhaseGroupedSidebar() {
         {...phaseSidebarWorktreeRowProps(worktreeView, row.thread.worktreePath)}
         active={routeThreadKey === key}
         orderedThreadKeys={visibleThreadKeys}
+        readOpenThreadKey={readOpenThreadKey}
         jumpLabel={jumpLabelByKey.get(key) ?? null}
         renaming={renamingThreadKey === key}
         renameTitle={renameTitle}
@@ -4545,7 +4551,7 @@ export function PhaseGroupedSidebar() {
       />
       {/* Upstream removed SidebarSeparator; same classes inlined. */}
       <Separator className="mx-2 w-auto! bg-sidebar-border" data-sidebar="separator" />
-      <SidebarChromeFooter />
+      <SidebarChromeFooter isElectron={isElectron} />
       {activeVisibleRows.slice(0, 10).map((row) => (
         <SidebarThreadDetailPrewarmer
           key={`prewarm:${row.thread.environmentId}:${row.thread.id}`}

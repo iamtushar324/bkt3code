@@ -207,7 +207,11 @@ export function relocateReviewComments(
       return comment;
     }
     const file = files.find((candidate) => candidate.path === comment.record.filePath);
-    const record = file && relocateReviewComment(comment.record, file.lines);
+    const { startIndex, endIndex } = comment.record;
+    // T3-CUSTOM(expbkt3): a comment without a resolved line range has nothing to relocate.
+    if (startIndex === null || endIndex === null) return comment;
+    const record =
+      file && relocateReviewComment({ ...comment.record, startIndex, endIndex }, file.lines);
     if (!record) return comment;
     moved = true;
     return { reference: formatComposerContextReference(record), record };

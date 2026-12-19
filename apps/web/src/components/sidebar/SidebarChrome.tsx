@@ -15,7 +15,8 @@ import {
   WifiLowIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, Var, useGT } from "gt-react";
+// T3-CUSTOM(expbkt3): Var and the plural helpers back the fork session counters.
+import { T, Var, part, plural, useGT } from "gt-react";
 // T3-CUSTOM(expbkt3): useEffect/useState back the lifecycle counters.
 import { memo, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -269,7 +270,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
       {/* T3-CUSTOM(expbkt3): BEGIN — compact lifecycle counters beside the wordmark:
           unread, running, unsettled. Same three, same order, on mobile. */}
       {EXPERIMENTAL_CONTROL_CENTER_ENABLED ? (
-        <div className="flex shrink-0 items-center gap-1" aria-label={gt("Session status summary")}>
+        <div className="flex shrink-0 items-center gap-1" aria-label={gt`Session status summary`}>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -286,10 +287,13 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
                   )}
                   data-testid="sidebar-count-unread"
                   role="status"
-                  aria-label={gt(
-                    "{count, plural, one {{count} unread session} other {{count} unread sessions}}",
+                  aria-label={gt`${plural(
                     { count: counts.unread },
-                  )}
+                    {
+                      one: part`${{ count: counts.unread }} unread session`,
+                      other: part`${{ count: counts.unread }} unread sessions`,
+                    },
+                  )}`}
                 >
                   {counts.unread}
                 </span>
@@ -310,10 +314,13 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
                       : "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
                   )}
                   data-testid="sidebar-count-running"
-                  aria-label={gt(
-                    "{count, plural, one {{count} session running} other {{count} sessions running}}",
+                  aria-label={gt`${plural(
                     { count: counts.running },
-                  )}
+                    {
+                      one: part`${{ count: counts.running }} session running`,
+                      other: part`${{ count: counts.running }} sessions running`,
+                    },
+                  )}`}
                   role="status"
                 >
                   {counts.running}
@@ -341,10 +348,13 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
                   data-attention-state={counts.nonRunning >= 2 ? "attention" : "clear"}
                   data-testid="sidebar-count-unsettled"
                   role="status"
-                  aria-label={gt(
-                    "{count, plural, one {{count} unsettled session waiting on you} other {{count} unsettled sessions waiting on you}}",
+                  aria-label={gt`${plural(
                     { count: counts.nonRunning },
-                  )}
+                    {
+                      one: part`${{ count: counts.nonRunning }} unsettled session waiting on you`,
+                      other: part`${{ count: counts.nonRunning }} unsettled sessions waiting on you`,
+                    },
+                  )}`}
                 >
                   {counts.nonRunning}
                 </span>
@@ -360,7 +370,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
       {syncing ? (
         <div className="flex h-7 max-w-full shrink-0 items-center gap-1.5 overflow-hidden">
           <span
-            aria-label={gt("Connection interrupted. Syncing…")}
+            aria-label={gt`Connection interrupted. Syncing…`}
             className="inline-flex shrink-0"
             role="status"
           >
@@ -380,7 +390,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
             <TooltipTrigger
               render={
                 <span
-                  aria-label={gt("{label} is slow to respond", { label: slowEnvironment.label })}
+                  aria-label={gt`${{ label: slowEnvironment.label }} is slow to respond`}
                   className="inline-flex shrink-0"
                   data-testid="sidebar-connection-slow"
                   role="status"
@@ -395,7 +405,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
               }
             />
             <TooltipPopup side="bottom">
-              {gt("{label} is slow to respond. Still connected.", { label: slowEnvironment.label })}
+              {gt`${{ label: slowEnvironment.label }} is slow to respond. Still connected.`}
             </TooltipPopup>
           </Tooltip>
         </div>
@@ -630,7 +640,7 @@ export function SidebarEnvironmentNotices() {
             {failed
               .map((entry) => entry.error)
               .filter(Boolean)
-              .join("; ") || gt("The backend didn't respond.")}
+              .join("; ") || gt`The backend didn't respond.`}
           </AlertDescription>
         </Alert>
       ) : null}

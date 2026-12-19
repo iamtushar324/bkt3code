@@ -19,6 +19,7 @@ import type {
   UserId,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { useMessages } from "gt-react";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -234,6 +235,7 @@ export function useClaudeAccountAccess(
   // Failures show inline on the page, not as a toast.
   const write = useAtomCommand(claudeAccountsEnvironment.setAccess, { reportFailure: false });
   const [writeError, setWriteError] = useState<string | null>(null);
+  const messages = useMessages();
   // A write answers with every list, which is newer than the last read.
   const [written, setWritten] = useState<{
     readonly at: number;
@@ -248,11 +250,11 @@ export function useClaudeAccountAccess(
         setWriteError(null);
         setWritten({ at: Date.now(), list: result.value });
       } else {
-        setWriteError(formatEnvironmentQueryError(result.cause));
+        setWriteError(formatEnvironmentQueryError(result.cause, messages));
         refresh();
       }
     },
-    [environmentId, refresh, write],
+    [environmentId, messages, refresh, write],
   );
   const latest =
     written !== null && (query.dataUpdatedAt === null || written.at >= query.dataUpdatedAt)

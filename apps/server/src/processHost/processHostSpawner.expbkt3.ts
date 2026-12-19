@@ -667,6 +667,13 @@ const makeHostHandle = (state: HandleState): ChildProcessSpawner.ChildProcessHan
             ),
           ),
     ),
+    exitStatus: Effect.map(
+      Deferred.await(state.exit),
+      ([code, signal]): ChildProcessSpawner.ExitStatus =>
+        code !== null
+          ? { _tag: "Exited", code: ChildProcessSpawner.ExitCode(code) }
+          : { _tag: "Signaled", signal: signal as ChildProcess.Signal },
+    ),
     isRunning: Effect.map(Deferred.isDone(state.exit), (done) => !done),
     kill: (options) => {
       const forceKillAfter = forceKillAfterMs(options?.forceKillAfter);
