@@ -542,7 +542,14 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(
         whileOff
           .filter((tool) =>
-            /group/i.test(JSON.stringify([tool.name, tool.description, tool.inputSchema])),
+            /group/i.test(
+              JSON.stringify(
+                [tool.name, tool.description, tool.inputSchema],
+                // T3-CUSTOM(expbkt3): the fork's BK sidebar `customGroup` (XFN-59) is its own
+                // feature, offered whatever the Labs setting; only upstream thread groups count.
+                (key, value) => (key === "customGroup" ? undefined : value),
+              ),
+            ),
           )
           .map((tool) => tool.name),
         [],

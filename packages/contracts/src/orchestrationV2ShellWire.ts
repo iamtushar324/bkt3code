@@ -52,20 +52,21 @@ const isObject = (value: unknown): value is JsonObject =>
 
 // Exhaustive against OrchestrationV2ThreadShell.Encoded; matches ProjectionStore.shellFromState defaults.
 export const THREAD_SHELL_WIRE_POLICY = {
-  // T3-CUSTOM(expbkt3): BEGIN — fork thread fields. Absent and null mean different things
-  // for most of them, so they stay on the wire as sent.
-  ownerUserId: "keep",
-  memberUserIds: "keep",
-  titleManuallySet: "keep",
-  pendingAsyncUserInputIds: "keep",
-  sourceControlProfileId: "keep",
-  priority: "keep",
-  customGroup: "keep",
-  linearIssueUrl: "keep",
-  linearLinks: "keep",
-  mattermostThreadUrl: "keep",
-  parentThreadId: "keep",
-  parentEnvironmentId: "keep",
+  // T3-CUSTOM(expbkt3): BEGIN — fork thread fields. forkThreadMetadata always sends them
+  // normalized (absent reads as these defaults everywhere), so a full row omits defaults:
+  // about 270 B per thread on bkt3's every-settled-thread shell.
+  ownerUserId: "null",
+  memberUserIds: "empty-array",
+  titleManuallySet: { default: false },
+  pendingAsyncUserInputIds: "empty-array",
+  sourceControlProfileId: "null",
+  priority: "null",
+  customGroup: "null",
+  linearIssueUrl: "null",
+  linearLinks: "empty-array",
+  mattermostThreadUrl: "null",
+  parentThreadId: "null",
+  parentEnvironmentId: "null",
   hasPendingAsyncUserInput: { default: false },
   activeSubagentCount: "keep",
   // T3-CUSTOM(expbkt3): END
@@ -146,9 +147,9 @@ export const THREAD_SHELL_WIRE_POLICY = {
 } as const satisfies ShellWirePolicy<ThreadShellEncoded, ThreadShellDerivedKey>;
 
 export const PROJECT_SHELL_WIRE_POLICY = {
-  // T3-CUSTOM(expbkt3): fork project audience fields stay on the wire as sent.
-  ownerUserId: "keep",
-  memberUserIds: "keep",
+  // T3-CUSTOM(expbkt3): fork project audience; ProjectStore always sends it normalized.
+  ownerUserId: "null",
+  memberUserIds: "empty-array",
   id: "keep",
   title: "keep",
   hasCustomTitle: "keep",

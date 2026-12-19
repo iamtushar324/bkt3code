@@ -50,6 +50,9 @@ function makeProjectShell(
   overrides: Partial<OrchestrationProjectShell> = {},
 ): OrchestrationProjectShell {
   return {
+    // T3-CUSTOM(expbkt3): the server always sends the fork audience, normalized.
+    ownerUserId: null,
+    memberUserIds: [],
     id,
     title: "Project",
     workspaceRoot: "/Users/dev/workspaces/monorepo-project",
@@ -68,6 +71,21 @@ function makeFullThreadShell(
 ): OrchestrationV2ThreadShell {
   const threadId = ThreadId.make(id);
   return {
+    // T3-CUSTOM(expbkt3): BEGIN — the server always sends fork fields normalized
+    // (forkThreadMetadata), and compact decoding fills these defaults.
+    ownerUserId: null,
+    memberUserIds: [],
+    titleManuallySet: false,
+    pendingAsyncUserInputIds: [],
+    sourceControlProfileId: null,
+    priority: null,
+    customGroup: null,
+    linearIssueUrl: null,
+    linearLinks: [],
+    mattermostThreadUrl: null,
+    parentThreadId: null,
+    parentEnvironmentId: null,
+    // T3-CUSTOM(expbkt3): END
     createdBy: "user",
     creationSource: "web",
     id: threadId,

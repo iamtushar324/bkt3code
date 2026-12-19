@@ -313,7 +313,8 @@ export interface RpcSession {
   readonly awaitRequest?: Effect.Effect<void>;
   readonly closed: Effect.Effect<never, ConnectionAttemptError>;
   // T3-CUSTOM(expbkt3): BEGIN — clock millis of the last frame the socket received, any kind.
-  // Optional so test sessions without a socket read as "no frames" (TEC-1837).
+  // Set only with RpcSessionOptions.slowHostTolerance; the supervisor then applies the late-probe
+  // rules of TEC-1837, and without it keeps upstream's probe timing.
   readonly lastFrameAt?: Effect.Effect<number>;
   // T3-CUSTOM(expbkt3): END
 }
@@ -334,14 +335,17 @@ export interface RpcSessionOptions {
   // T3-CUSTOM(expbkt3): BEGIN — the BK clients pass 30 s: bkt3 stalls of 3-14 s dropped live
   // sockets, and each reconnect added load (TEC-1837). Unset keeps upstream's PING_TIMEOUT.
   readonly pingTimeout?: Duration.Input;
+  // The BK clients pass true: a late probe on a socket that still gets frames keeps it, off
+  // LAN a quick probe waits 8 s, and reconnects after a stall are jittered (TEC-1837).
+  readonly slowHostTolerance?: boolean;
   // T3-CUSTOM(expbkt3): END
   readonly onInitialConfig?: () => void;
 }
 
 export type ServerConfigSubscriptionDefaults = Omit<
   RpcSessionOptions,
-  // T3-CUSTOM(expbkt3): pingTimeout is a socket option too.
-  "pingInterval" | "pingTimeout" | "onInitialConfig"
+  // T3-CUSTOM(expbkt3): pingTimeout and slowHostTolerance are socket options too.
+  "pingInterval" | "pingTimeout" | "slowHostTolerance" | "onInitialConfig"
 >;
 
 /** Config subscription options the connection's sessions were opened with. */
@@ -625,7 +629,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       }),
     ).pipe(
       // T3-CUSTOM(expbkt3): frame liveness sits under the ping wrapper, so pongs stamp it too.
-      Layer.provide(layerSocketFrameLiveness(lastFrameAt)),
+      Layer.provide(layerSocketFrameLiveness(lastFrameAt, options.slowHostTolerance === true)),
       Layer.provide(
         Socket.layerWebSocket(socketUrl.toString(), {
           openTimeout: SOCKET_OPEN_TIMEOUT,
@@ -1140,8 +1144,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       subscribeServerConfig,
       ready: initialConfig.pipe(Effect.asVoid),
       probe,
-      // T3-CUSTOM(expbkt3): frame liveness for late health probes (TEC-1837).
-      lastFrameAt: Ref.get(lastFrameAt),
+      // T3-CUSTOM(expbkt3): frame liveness for late health probes, when opted in (TEC-1837).
+      ...(options.slowHostTolerance === true ? { lastFrameAt: Ref.get(lastFrameAt) } : {}),
       inboundFrames: Effect.sync(() => inboundFrames),
       awaitingReply: Effect.sync(() => awaitingReply.isOpen()),
       awaitRequest: awaitingReply.await,

@@ -453,12 +453,29 @@ it.effect(
         const before = yield* projections.getRuntimeRecoveryProjection(
           ThreadId.make(String(boot.sessionId)),
         );
+        const settingsNow = yield* (yield* ServerSettings.ServerSettingsService).getSettings;
+        const messagesBefore = yield* projections.getMessagesById(
+          ThreadId.make(String(boot.sessionId)),
+          before.runs.map((run) => run.userMessageId),
+        );
         const summary = yield* recover.recover;
         expect(
           summary.terminalizedRuns,
           JSON.stringify({
             recoveryIds,
-            runs: before.runs.map((run) => ({ status: run.status, ordinal: run.ordinal })),
+            continueSetting: settingsNow.continueThreadsAfterServerUpdate,
+            projectOverrides: settingsNow.projectSettingsOverrides,
+            messages: [...messagesBefore.values()].map((message) => ({
+              createdBy: message.createdBy,
+              creationSource: message.creationSource,
+              scheduledTaskId: message.scheduledTaskId,
+            })),
+            runs: before.runs.map((run) => ({
+              status: run.status,
+              ordinal: run.ordinal,
+              startedAt: run.startedAt,
+              queueHeld: run.queueHeld,
+            })),
             sessions: before.providerSessions.map((session) => session.status),
             summary,
           }),

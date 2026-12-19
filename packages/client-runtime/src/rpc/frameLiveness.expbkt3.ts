@@ -12,11 +12,13 @@ import * as Socket from "effect/socket/Socket";
  * still delivers frames reaches a busy server, so the connection is slow, not
  * dead, and replacing it would only add load (TEC-1837).
  */
-export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>) =>
+export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>, enabled = true) =>
   Layer.effect(
     Socket.Socket,
     Effect.gen(function* () {
       const socket = yield* Socket.Socket;
+      // Without slowHostTolerance the socket stays upstream's, with no per-frame stamp.
+      if (!enabled) return socket;
       const markFrame = Clock.currentTimeMillis.pipe(
         Effect.flatMap((now) => Ref.set(lastFrameAt, now)),
       );

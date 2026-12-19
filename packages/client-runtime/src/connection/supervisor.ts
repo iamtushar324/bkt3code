@@ -1056,8 +1056,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   // The replacement connected before the live socket answered, so the session
   // on screen stays until the next attempt publishes its successor.
   let replacementReady = false;
-  // T3-CUSTOM(expbkt3): set when a silent probe timeout that may be a server stall ends a session.
+  // T3-CUSTOM(expbkt3): BEGIN — set when a silent probe timeout that may be a server stall ends a
+  // session. slowHostTolerance is the monitored session's opt-in (it exposes lastFrameAt);
+  // without it every probe keeps upstream's timing and teardown (TEC-1837).
   let jitterAfterProbeTimeout = false;
+  let slowHostTolerance = false;
+  // T3-CUSTOM(expbkt3): END
   // Counted apart from the attempt that adopts the replacement, so that attempt
   // still gives a route that reached synchronizing its snapshot budget.
   const replacementSynchronizedRoutes = yield* Ref.make(0);
@@ -1215,10 +1219,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const answersQuickly = (routeKind: ConnectionRouteKind | undefined) =>
     routeKind === "loopback" || routeKind === "lan";
 
-  // T3-CUSTOM(expbkt3): BEGIN — off LAN and loopback a quick probe waits 8 s, not 3 s: a busy
-  // remote host such as bkt3 is slow, not gone. LAN and loopback keep upstream's 3 s (TEC-1837).
+  // T3-CUSTOM(expbkt3): BEGIN — with slowHostTolerance, off LAN and loopback a quick probe waits
+  // 8 s, not 3 s: a busy remote host such as bkt3 is slow, not gone (TEC-1837).
   const quickProbeTimeoutFor = (routeKind: ConnectionRouteKind | undefined): Duration.Input =>
-    answersQuickly(routeKind) ? QUICK_CONNECTION_PROBE_TIMEOUT : QUICK_PROBE_TIMEOUT;
+    !slowHostTolerance || answersQuickly(routeKind)
+      ? QUICK_CONNECTION_PROBE_TIMEOUT
+      : QUICK_PROBE_TIMEOUT;
   // T3-CUSTOM(expbkt3): END
 
   const probeTimeoutFor = (
@@ -1335,6 +1341,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       Effect.forkScoped,
     );
     const routeKind = yield* leaseRouteKind(lease);
+    // T3-CUSTOM(expbkt3): the late-probe rules apply only to a session that opted in (TEC-1837).
+    slowHostTolerance = lease.session.lastFrameAt !== undefined;
     // Skip idle ticks. Keep the same sampling times so a request must still
     // span two checks without an inbound frame before we probe.
     const requestUnanswered = Effect.gen(function* () {
@@ -1500,11 +1508,16 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           if (longResume) return true;
           // T3-CUSTOM(expbkt3): BEGIN — keep a socket that still delivers frames, mark it slow,
           // and probe again. Only silence ends the session (TEC-1837).
-          const outcome = probeTimeoutOutcome({
-            framesDuringProbe: yield* receivedFrameSince(lease.session.lastFrameAt, probeStartedAt),
-            silentTimeoutsBefore: silentTimeouts,
-            decisive,
-          });
+          const outcome = slowHostTolerance
+            ? probeTimeoutOutcome({
+                framesDuringProbe: yield* receivedFrameSince(
+                  lease.session.lastFrameAt,
+                  probeStartedAt,
+                ),
+                silentTimeoutsBefore: silentTimeouts,
+                decisive,
+              })
+            : ({ _tag: "TearDown" } as const);
           if (outcome._tag === "Degraded") {
             silentTimeouts = outcome.silentTimeouts;
             yield* setDegraded(true);
@@ -1518,7 +1531,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
             continue;
           }
           // A path change or a retry is not a server stall, so it reconnects without the jitter.
-          jitterAfterProbeTimeout = !decisive;
+          jitterAfterProbeTimeout = slowHostTolerance && !decisive;
           // T3-CUSTOM(expbkt3): END
           return yield* new ConnectionTransientError({
             reason: "timeout",

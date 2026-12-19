@@ -190,6 +190,7 @@ it.effect(
             Layer.mock(ProjectService.ProjectService)({
               listShells: () => Effect.succeed([project]),
               getShell: () => Effect.succeed(Option.some(project)),
+              topologyRevision: Effect.succeed(0),
             }),
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: () => Effect.succeed(null),

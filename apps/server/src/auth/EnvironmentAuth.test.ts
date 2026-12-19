@@ -366,14 +366,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           _tag: "ServerAuthInvalidCredentialError",
           credentialFailureReason: "session_expired",
         });
+        // T3-CUSTOM(expbkt3): a fork pairing session lasts until revoked (PAIRED_SESSION_TTL),
+        // so the bearer device still signs in; the idle DPoP check covers `session_expired`.
         expect(
-          yield* serverAuth
-            .authenticateHttpRequest(makeBearerRequest(bearer.access_token))
-            .pipe(Effect.flip),
-        ).toMatchObject({
-          _tag: "ServerAuthInvalidCredentialError",
-          credentialFailureReason: "session_expired",
-        });
+          yield* serverAuth.authenticateHttpRequest(makeBearerRequest(bearer.access_token)),
+        ).toMatchObject({ method: "bearer-access-token", subject: "one-time-token" });
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 

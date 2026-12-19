@@ -198,8 +198,8 @@ describe("UsageService.readThreadUsage (expbkt3)", () => {
       const context = yield* Layer.buildWithScope(dependencyLayer(home, "usage-thread-a-"), scope);
       const withService = <A, E>(effect: Effect.Effect<A, E, ServerConfig.ServerConfig>) =>
         Effect.provide(effect, context);
-      // Cache writes run detached (upstream's `schedulePersist`); `awaitPersisted`
-      // settles them, so each read below sees exactly what that read wrote.
+      // Cache writes run detached (upstream's `schedulePersist`). Upstream's `awaitPersisted`
+      // now also flushes dirty caches, so only reads that may persist settle with it.
       const usage = yield* UsageService.make.pipe(
         Effect.provideContext(context),
         Scope.provide(scope),
@@ -217,7 +217,7 @@ describe("UsageService.readThreadUsage (expbkt3)", () => {
 
       // The transcript grows; a second read within the interval does not rewrite the cache.
       yield* Effect.promise(() => NodeFSP.appendFile(main, claudeLine(4, "session-1", 30)));
-      const second = yield* readThreadSettled;
+      const second = yield* readThread(usage);
       assert.strictEqual(second.totals.outputTokens, 42);
       assert.strictEqual(yield* withService(scanCacheText), afterFirst);
 
@@ -229,7 +229,7 @@ describe("UsageService.readThreadUsage (expbkt3)", () => {
 
       // A change that was not persisted yet is flushed when the service shuts down.
       yield* Effect.promise(() => NodeFSP.appendFile(main, claudeLine(5, "session-1", 1)));
-      yield* readThreadSettled;
+      yield* readThread(usage);
       assert.strictEqual(yield* withService(scanCacheText), afterInterval);
       yield* Scope.close(scope, Exit.void);
       assert.notStrictEqual(yield* withService(scanCacheText), afterInterval);

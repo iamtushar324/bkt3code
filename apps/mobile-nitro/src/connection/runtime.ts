@@ -181,6 +181,8 @@ const layerConnection = layerClientState.pipe(
       pingInterval: "10 seconds",
       // T3-CUSTOM(expbkt3): 30 s ping timeout: bkt3 stalls of 3-14 s dropped live sockets.
       pingTimeout: "30 seconds",
+      // T3-CUSTOM(expbkt3): late probes on a busy bkt3 mark the session slow, not dead (TEC-1837).
+      slowHostTolerance: true,
       onInitialConfig: () => markStartupPhase("Initial server config decoded"),
     }),
   ),
