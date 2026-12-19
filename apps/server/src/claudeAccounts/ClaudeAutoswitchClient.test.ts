@@ -2,7 +2,7 @@
  * T3-CUSTOM(expbkt3): the switcher is called with an argv array, decoded
  * tolerantly, and an old binary without the new flags reads as unavailable.
  */
-// @effect-diagnostics nodeBuiltinImport:off - expected paths are computed independently.
+// oxlint-disable effecttsgo/node-builtin-import -- expected paths are computed independently.
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 

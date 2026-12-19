@@ -14,7 +14,7 @@ import {
   type UserId,
 } from "@t3tools/contracts";
 // T3-CUSTOM(expbkt3): fork credential fingerprints still hash synchronously with node:crypto.
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- fork fingerprints run in plain synchronous helpers; Effect Crypto is effectful.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- fork fingerprints run in plain synchronous helpers; Effect Crypto is effectful.
 import * as NodeCrypto from "node:crypto";
 // T3-CUSTOM(expbkt3): END
 import * as Clock from "effect/Clock";

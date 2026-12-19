@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - expected paths are computed independently.
+// oxlint-disable effecttsgo/node-builtin-import -- expected paths are computed independently.
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 

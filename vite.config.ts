@@ -8,6 +8,7 @@ import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-all
 // T3-CUSTOM(expbkt3): fork lint style-debt ratchet list.
 import {
   forkLintStyleDebtFiles,
+  forkMockSoupFiles,
   forkUntranslatedCopyFiles,
 } from "./scripts/lib/forkLintStyleDebt.expbkt3.ts";
 
@@ -1128,7 +1129,8 @@ export default defineConfig({
           "**/*.{test,spec,story,testkit}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
           "**/testkit/**/*.{ts,tsx}",
         ],
-        excludeFiles: legacyMockSoupAllowlist,
+        // T3-CUSTOM(expbkt3): fork mock-soup ratchet list.
+        excludeFiles: [...legacyMockSoupAllowlist, ...forkMockSoupFiles],
         rules: { "t3code/no-mock-soup-in-tests": "error" },
       },
       {

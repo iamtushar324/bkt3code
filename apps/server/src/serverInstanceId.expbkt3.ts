@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - a process-lifetime id must exist before any Effect runs.
+// oxlint-disable effecttsgo/node-builtin-import -- a process-lifetime id must exist before any Effect runs.
 import * as NodeCrypto from "node:crypto";
 
 /**

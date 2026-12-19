@@ -1,6 +1,6 @@
 // T3-CUSTOM(expbkt3): folds one thread's transcript records into the
 // ThreadUsage shape. Pure, so it is tested without a filesystem.
-// @effect-diagnostics globalDate:off -- formats record timestamps already read from disk.
+// oxlint-disable effecttsgo/global-date -- formats record timestamps already read from disk.
 import type {
   ThreadId,
   ThreadUsage,

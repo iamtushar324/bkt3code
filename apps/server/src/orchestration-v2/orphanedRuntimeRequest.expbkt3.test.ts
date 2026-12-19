@@ -12,6 +12,7 @@ import {
   TurnItemId,
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,7 +44,7 @@ const layerTest = Layer.mergeAll(
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
-);
+).pipe(Layer.provide(NodeCrypto.layer));
 
 const liveRequest = (status: OrchestrationV2RuntimeRequest["status"] = "pending") =>
   ({

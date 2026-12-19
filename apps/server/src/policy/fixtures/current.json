@@ -33,7 +33,14 @@
     "defaultSidebarRowLayoutSetAt": { "value": "", "locked": true },
     "defaultTheme": { "value": "", "locked": true },
     "defaultThemeSetAt": { "value": "", "locked": true },
+    "defaultThreadCustomGroup": { "value": null, "locked": true },
     "defaultThreadEnvMode": { "value": "worktree", "locked": true },
+    "defaultThreadInteractionMode": { "value": "default", "locked": true },
+    "defaultThreadModelSelection": {
+      "value": { "instanceId": "codex", "model": "gpt-6-luna" },
+      "locked": true
+    },
+    "defaultThreadRuntimeMode": { "value": "approval-required", "locked": true },
     "deviceHosts": {
       "value": [{ "kind": "ssh", "id": "mac-1", "label": "Mac 1", "target": "ci@mac-1" }],
       "locked": true
@@ -48,8 +55,11 @@
     "enableDeviceSupport": { "value": false, "locked": true },
     "enablePreviewTunnel": { "value": false, "locked": true },
     "enableProviderUpdateChecks": { "value": true, "locked": true },
+    "environmentAppearance": { "value": null, "locked": true },
     "environmentIcon": { "value": null, "locked": true },
     "environmentName": { "value": "", "locked": true },
+    "environmentUserIdentityMode": { "value": "optional", "locked": true },
+    "experimental": { "value": {}, "locked": true },
     "fallbackModelSelection": { "value": null, "locked": true },
     "fastWorktreeCheckout": { "value": false, "locked": true },
     "favorites": { "value": null, "locked": true },
@@ -64,6 +74,7 @@
     "mcpServers": { "value": {}, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
     "offeredSourceControlProviders": { "value": {}, "locked": true },
+    "previewBrowser": { "value": "client", "locked": true },
     "previousWorktreesDirectories": { "value": [], "locked": true },
     "projectSettingsFolded": { "value": false, "locked": true },
     "promptSuggestionsEnabled": { "value": true, "locked": true },
@@ -96,6 +107,8 @@
       "locked": true
     },
     "sourceControlHosts": { "value": {}, "locked": true },
+    "sourceControlIdentityMode": { "value": "machine", "locked": true },
+    "sourceControlProfiles": { "value": {}, "locked": true },
     "sourceControlWriterModelSelection": { "value": null, "locked": true },
     "sourceControlWritingStyle": {
       "value": {
@@ -132,8 +145,10 @@
       "locked": true
     },
     "textGenerators": { "value": {}, "locked": true },
+    "threadCustomGroups": { "value": {}, "locked": true },
     "threadGroupsEnabled": { "value": false, "locked": true },
     "threadTitleInstructions": { "value": "", "locked": true },
+    "ungroupedThreadNotifications": { "value": "all", "locked": true },
     "usageHistoryRetentionDays": { "value": 92, "locked": true },
     "usageLimitSources": { "value": {}, "locked": true },
     "usageModelAliases": { "value": {}, "locked": true },

@@ -146,6 +146,9 @@ export const THREAD_SHELL_WIRE_POLICY = {
 } as const satisfies ShellWirePolicy<ThreadShellEncoded, ThreadShellDerivedKey>;
 
 export const PROJECT_SHELL_WIRE_POLICY = {
+  // T3-CUSTOM(expbkt3): fork project audience fields stay on the wire as sent.
+  ownerUserId: "keep",
+  memberUserIds: "keep",
   id: "keep",
   title: "keep",
   hasCustomTitle: "keep",

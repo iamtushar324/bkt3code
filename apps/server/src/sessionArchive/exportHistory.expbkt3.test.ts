@@ -89,6 +89,7 @@ it.layer(layer)("session archive export", (it) => {
       assert.deepEqual(
         result.exported.map((file) => file.threadId),
         ["thread-archived"],
+        JSON.stringify(result.failures),
       );
       const fs = yield* FileSystem.FileSystem;
       assert.isTrue(yield* fs.exists(result.exported[0]!.digestPath));

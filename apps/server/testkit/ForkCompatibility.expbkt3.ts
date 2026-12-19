@@ -1,6 +1,7 @@
 // T3-CUSTOM(expbkt3): retained BK behavior at the native V2 boundary.
 /** Native V2 runtime for retained HTTP compatibility regression tests. */
 import { EventId, ProviderInstanceId, type OrchestrationProjectShell } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -35,7 +36,7 @@ export function makeForkCompatibilityTestLayer(name: string) {
     ProjectionStore.layer,
     ThreadSearch.layer,
     OrchestrationEventStoreLive,
-  ).pipe(Layer.provideMerge(SqlitePersistenceMemory));
+  ).pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provideMerge(SqlitePersistenceMemory));
   const infrastructure = Layer.mergeAll(runtime, stores);
   const importer = LegacyImporter.layer.pipe(Layer.provide(infrastructure));
   const projectService = Layer.effect(

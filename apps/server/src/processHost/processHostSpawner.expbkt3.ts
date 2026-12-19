@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalTimersInEffect:off globalDate:off globalDateInEffect:off - the host needs a raw Node IPC channel, and its deadlines run in Node callbacks.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-timers-in-effect, effecttsgo/global-date, effecttsgo/global-date-in-effect -- the host needs a raw Node IPC channel, and its deadlines run in Node callbacks.
 // T3-CUSTOM(expbkt3): on Linux libuv starts every child with fork(), which copies the page tables
 // of the multi-GB server and then takes copy-on-write faults, blocking the event loop each time.
 // git and gh therefore start from one small long-lived host process (process-host.expbkt3.ts).

@@ -1,7 +1,7 @@
 // T3-CUSTOM(expbkt3): durable client outbox shared by web, desktop, and mobile.
 import { normalizeQueuedCodexEffort, withImplicitFastModeDefault } from "@t3tools/shared/model";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 import { isTransportConnectionErrorMessage } from "../errors/transport.ts";
 import {
   clampFileAttachmentUploadBytes,
@@ -390,9 +390,9 @@ export function resolveThreadOutboxDispatchStep(input: {
   /** Null while the environment's server config has not synced yet. */
   readonly serverConfig: { readonly maxFileUploadBytes: number | undefined } | null;
   /** Resolves the restore reason in the client's language. */
-  readonly resolve?: MFunctionType;
+  readonly resolve?: M;
 }): ThreadOutboxDispatchStep {
-  const resolve = input.resolve ?? mFallback;
+  const resolve = input.resolve ?? mSource;
   if (input.deliveryAction !== "send") {
     return { step: input.deliveryAction };
   }

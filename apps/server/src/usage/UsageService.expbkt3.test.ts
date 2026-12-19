@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - seeds real transcript trees on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- seeds real transcript trees on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

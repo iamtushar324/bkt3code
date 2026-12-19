@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): execute the real V2 start path with only provider boundaries replaced.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, vi } from "vite-plus/test";
 import { it } from "@effect/vitest";
 import {
@@ -299,7 +300,7 @@ function fixture(
         Layer.mock(ServerConfig.ServerConfig)({
           worktreesDir: "/tmp/worktrees",
         } as ServerConfig.ServerConfig["Service"]),
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
       ),
     ),
   );

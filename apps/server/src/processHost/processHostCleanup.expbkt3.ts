@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - reads /proc from Node callbacks after a host exits, outside any fiber.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- reads /proc from Node callbacks after a host exits, outside any fiber.
 // T3-CUSTOM(expbkt3): every child of a process host carries that host's instance marker in its
 // environment, and its descendants inherit it. When the host exits, its leftovers are found by
 // the marker, so cleanup does not depend on pids the server may never have received.

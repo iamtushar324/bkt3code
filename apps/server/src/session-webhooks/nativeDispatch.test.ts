@@ -12,6 +12,7 @@ import {
   UserId,
   SessionWebhookError,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -92,6 +93,7 @@ const native = ProviderReplayHarness.layerWithRegistry(
 ).pipe(Layer.provide(Layer.mergeAll(access, integration, users)));
 const services = Layer.mergeAll(native, ProjectionStore.layer, CommandReceiptStore.layer).pipe(
   Layer.provideMerge(SqlitePersistenceMemory),
+  Layer.provide(NodeCrypto.layer),
 );
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const isSessionWebhookError = Schema.is(SessionWebhookError);

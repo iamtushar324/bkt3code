@@ -15,7 +15,7 @@
  * - Grok: the layout is not keyed by id here, so it keeps the full
  *   `updates.jsonl` walk.
  */
-// @effect-diagnostics nodeBuiltinImport:off - mirrors usageTranscriptReader's plain fs walk.
+// oxlint-disable effecttsgo/node-builtin-import -- mirrors usageTranscriptReader's plain fs walk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

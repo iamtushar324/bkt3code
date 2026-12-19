@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): exercise process and credential boundaries with a real session manager.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
 import { expect, vi } from "vite-plus/test";
 import {
@@ -177,7 +178,7 @@ function fixture(provider = "codex") {
   const layer = ProviderSessionManager.layerWithOptions({ idleTimeoutMs: 60_000 }).pipe(
     Layer.provide(
       Layer.mergeAll(
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         ProviderInstallationGate.layer,
         FileSystem.layerNoop({}),
         ProviderAdapterRegistry.layerSingle(adapter),

@@ -299,7 +299,7 @@ export function suggestProjectNickname(
     readonly repositoryName?: string | null;
     readonly remoteUrl?: string | null;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): string {
   const repositoryName = input.repositoryName ? repositoryNameSegment(input.repositoryName) : null;
   if (repositoryName) return repositoryName;

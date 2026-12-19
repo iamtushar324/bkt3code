@@ -16,8 +16,8 @@
  *
  * See docs/operations/bk-mobile-build.md.
  */
-// @effect-diagnostics nodeBuiltinImport:off - a build wrapper, not app code.
-// @effect-diagnostics globalConsole:off - plain CLI output, no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- a build wrapper, not app code.
+// oxlint-disable effecttsgo/global-console -- plain CLI output, no Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

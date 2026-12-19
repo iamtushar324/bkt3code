@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalFetch:off globalConsole:off globalTimers:off preferSchemaOverJson:off - a one-off operator script over a SQLite copy, outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-fetch, effecttsgo/global-console, effecttsgo/global-timers, effecttsgo/prefer-schema-over-json -- a one-off operator script over a SQLite copy, outside any Effect runtime.
 /**
  * T3-CUSTOM(expbkt3): replay the orchestration V2 event history into PostHog
  * session metrics (TEC-1631).

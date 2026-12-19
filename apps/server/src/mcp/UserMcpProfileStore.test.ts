@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
+// oxlint-disable effecttsgo/node-builtin-import -- fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 import { assert, describe, expect, it } from "@effect/vitest";
 import {
   BIFROST_MCP_URL,
