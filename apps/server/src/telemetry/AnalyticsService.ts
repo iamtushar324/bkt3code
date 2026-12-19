@@ -236,6 +236,7 @@ export const make = Effect.gen(function* () {
   );
 
   const enqueueBufferedEvent = (
+    // T3-CUSTOM(expbkt3): one fork entry object replaces upstream's positional event args.
     entry: Omit<BufferedAnalyticsEvent, "capturedAt">,
     timestamp?: string, // T3-CUSTOM(expbkt3): caller-supplied event time.
   ) =>

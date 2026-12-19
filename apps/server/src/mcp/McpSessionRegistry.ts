@@ -397,114 +397,113 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     },
   );
 
+  // T3-CUSTOM(expbkt3): resolve re-wrapped for the fork's login-expiry and external-user fallbacks.
   const resolve: McpSessionRegistryShape["resolve"] = Effect.fn("McpSessionRegistry.resolve", {
     attributes: routineSpan,
-  })(
-    function* (rawToken) {
-      if (rawToken.length === 0) return undefined;
-      const tokenHash = yield* hashToken(rawToken);
-      const alive = yield* currentAliveMark;
-      const timestamp = alive.wallMs; // T3-CUSTOM(expbkt3): login expiry uses wall time.
-      // T3-CUSTOM(expbkt3): renamed to make room for the external-user/operator fallback below;
-      // records whose login expired are pruned before the liveness check.
-      const providerScope = yield* SynchronizedRef.modify(state, ({ records }) => {
-        const current = pruneDead(records, timestamp);
-        const record = current.get(tokenHash);
-        if (!record || record.expired) return [undefined, { records: current }] as const;
-        if (idleMs(record.lastAlive, alive) > livenessWindowMs) {
-          const next = new Map(current);
-          next.set(tokenHash, { ...record, expired: true });
-          return [undefined, { records: next }] as const;
-        }
-        // T3-CUSTOM(expbkt3): a login-derived credential is only as authorized
-        // as its logins.
-        if (record.loginSessionIds !== undefined && record.loginSessionIds.size === 0) {
-          return [undefined, { records: current }] as const;
-        }
+  })(function* (rawToken) {
+    if (rawToken.length === 0) return undefined;
+    const tokenHash = yield* hashToken(rawToken);
+    const alive = yield* currentAliveMark;
+    const timestamp = alive.wallMs; // T3-CUSTOM(expbkt3): login expiry uses wall time.
+    // T3-CUSTOM(expbkt3): renamed to make room for the external-user/operator fallback below;
+    // records whose login expired are pruned before the liveness check.
+    const providerScope = yield* SynchronizedRef.modify(state, ({ records }) => {
+      const current = pruneDead(records, timestamp);
+      const record = current.get(tokenHash);
+      if (!record || record.expired) return [undefined, { records: current }] as const;
+      if (idleMs(record.lastAlive, alive) > livenessWindowMs) {
         const next = new Map(current);
-        next.set(tokenHash, { ...record, lastAlive: alive });
-        return [record.scope, { records: next }] as const;
-      });
-      if (providerScope) {
-        // T3-CUSTOM(expbkt3): revoke/rotate/disable cuts off native and upstream MCP immediately.
-        if (
-          providerScope.backgroundGrantHash !== undefined &&
-          !(yield* grantIsActive(providerScope.actorUserId, providerScope.backgroundGrantHash))
-        ) {
-          yield* SynchronizedRef.update(state, ({ records }) => {
-            const next = new Map(records);
-            next.delete(tokenHash);
-            return { records: next };
-          });
-          return undefined;
-        }
-        return providerScope;
+        next.set(tokenHash, { ...record, expired: true });
+        return [undefined, { records: next }] as const;
       }
-
-      // T3-CUSTOM(expbkt3): The server-wide switch controls all long-lived
-      // external credentials. Short-lived ACP credentials above remain
-      // available so native in-session T3 tools keep working when it is off.
-      const externalSettings = yield* (
-        options.loadExternalMcpSettings?.() ?? Effect.succeed({ enabled: false, apiKey: "" })
-      );
-      if (!externalSettings.enabled) return undefined;
-
-      const externalUser =
-        options.resolveExternalUserToken === undefined
-          ? undefined
-          : yield* options.resolveExternalUserToken(rawToken);
-      if (externalUser) {
-        // T3-CUSTOM(expbkt3): an external principal is a client caller with no thread
-        // of its own, so every tool needs an explicit target. Its sessions are
-        // bounded by team access control; its ceiling is full access.
-        const requestNamespace = `external-user:${externalUser.userId}`;
-        return {
-          environmentId,
-          requestNamespace,
-          thread: undefined,
-          // T3-CUSTOM(expbkt3): the same client model as an OAuth sign-in; its
-          // access level comes from the fork capabilities below.
-          ...settingsCredentialClientScope({
-            principal: "external-user",
-            actorUserId: externalUser.userId,
-            sessionId: requestNamespace,
-            label: "External MCP user",
-            // T3-CUSTOM(expbkt3): an external agent that may already rename a
-            // session and dispatch its commands may also tag its pull requests.
-            forkCapabilities: [
-              "pull-requests",
-              "t3.read",
-              "t3.control",
-              "t3.plan",
-              "t3.session.create",
-            ],
-          }),
-          issuedAt: timestamp,
-        } satisfies McpInvocationContext.McpInvocationScope;
+      // T3-CUSTOM(expbkt3): a login-derived credential is only as authorized
+      // as its logins.
+      if (record.loginSessionIds !== undefined && record.loginSessionIds.size === 0) {
+        return [undefined, { records: current }] as const;
       }
-
+      const next = new Map(current);
+      next.set(tokenHash, { ...record, lastAlive: alive });
+      return [record.scope, { records: next }] as const;
+    });
+    if (providerScope) {
+      // T3-CUSTOM(expbkt3): revoke/rotate/disable cuts off native and upstream MCP immediately.
       if (
-        externalSettings.apiKey.length < 24 ||
-        !tokenHashesMatch(yield* hashToken(externalSettings.apiKey), tokenHash)
+        providerScope.backgroundGrantHash !== undefined &&
+        !(yield* grantIsActive(providerScope.actorUserId, providerScope.backgroundGrantHash))
       ) {
+        yield* SynchronizedRef.update(state, ({ records }) => {
+          const next = new Map(records);
+          next.delete(tokenHash);
+          return { records: next };
+        });
         return undefined;
       }
+      return providerScope;
+    }
+
+    // T3-CUSTOM(expbkt3): The server-wide switch controls all long-lived
+    // external credentials. Short-lived ACP credentials above remain
+    // available so native in-session T3 tools keep working when it is off.
+    const externalSettings = yield* (
+      options.loadExternalMcpSettings?.() ?? Effect.succeed({ enabled: false, apiKey: "" })
+    );
+    if (!externalSettings.enabled) return undefined;
+
+    const externalUser =
+      options.resolveExternalUserToken === undefined
+        ? undefined
+        : yield* options.resolveExternalUserToken(rawToken);
+    if (externalUser) {
+      // T3-CUSTOM(expbkt3): an external principal is a client caller with no thread
+      // of its own, so every tool needs an explicit target. Its sessions are
+      // bounded by team access control; its ceiling is full access.
+      const requestNamespace = `external-user:${externalUser.userId}`;
       return {
         environmentId,
-        requestNamespace: "external-operator",
+        requestNamespace,
         thread: undefined,
-        // T3-CUSTOM(expbkt3): the same client model as an OAuth sign-in.
+        // T3-CUSTOM(expbkt3): the same client model as an OAuth sign-in; its
+        // access level comes from the fork capabilities below.
         ...settingsCredentialClientScope({
-          principal: "external-operator",
-          actorUserId: null,
-          sessionId: "external-operator",
-          label: "External MCP operator",
-          forkCapabilities: ["pull-requests", "t3.read", "t3.control", "t3.plan"],
+          principal: "external-user",
+          actorUserId: externalUser.userId,
+          sessionId: requestNamespace,
+          label: "External MCP user",
+          // T3-CUSTOM(expbkt3): an external agent that may already rename a
+          // session and dispatch its commands may also tag its pull requests.
+          forkCapabilities: [
+            "pull-requests",
+            "t3.read",
+            "t3.control",
+            "t3.plan",
+            "t3.session.create",
+          ],
         }),
         issuedAt: timestamp,
       } satisfies McpInvocationContext.McpInvocationScope;
-    },
-  );
+    }
+
+    if (
+      externalSettings.apiKey.length < 24 ||
+      !tokenHashesMatch(yield* hashToken(externalSettings.apiKey), tokenHash)
+    ) {
+      return undefined;
+    }
+    return {
+      environmentId,
+      requestNamespace: "external-operator",
+      thread: undefined,
+      // T3-CUSTOM(expbkt3): the same client model as an OAuth sign-in.
+      ...settingsCredentialClientScope({
+        principal: "external-operator",
+        actorUserId: null,
+        sessionId: "external-operator",
+        label: "External MCP operator",
+        forkCapabilities: ["pull-requests", "t3.read", "t3.control", "t3.plan"],
+      }),
+      issuedAt: timestamp,
+    } satisfies McpInvocationContext.McpInvocationScope;
+  });
 
   const touch: McpSessionRegistryShape["touch"] = Effect.fn("McpSessionRegistry.touch")(
     function* (threadId) {

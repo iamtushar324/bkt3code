@@ -19,6 +19,7 @@ export interface VcsStatusRevalidationTarget {
  */
 export function createVcsStatusRevalidationAtomFamily<
   R,
+  // T3-CUSTOM(expbkt3): default input widened with an optional thread id.
   TInput extends { readonly cwd: string } = {
     readonly cwd: string;
     // T3-CUSTOM(expbkt3): refresh input takes an optional thread id.

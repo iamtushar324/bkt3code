@@ -714,6 +714,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
       authenticate: Effect.fn("McpHttpServer.McpClientAuthenticator.authenticate")(
         function (request) {
           return environmentAuth.authenticateMcpClient(request).pipe(
+            // T3-CUSTOM(expbkt3): body re-indented around the fork scope fields.
             Effect.flatMap((client) =>
               Clock.currentTimeMillis.pipe(
                 // T3-CUSTOM(expbkt3): the scope carries fork principal, actor and capabilities.

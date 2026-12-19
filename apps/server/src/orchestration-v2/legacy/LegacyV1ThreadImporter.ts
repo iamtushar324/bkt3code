@@ -427,9 +427,11 @@ const make = Effect.gen(function* () {
         message.is_streaming,
         message.created_at,
         message.updated_at,
+        /* T3-CUSTOM(expbkt3): BEGIN — the stable ordinal column follows imported. */
         item.turn_item_id IS NOT NULL AS imported,
         /* T3-CUSTOM(expbkt3): use stable chronological positions across the full legacy timeline. */
         (SELECT ordinal FROM orchestration_v2_turn_item_positions p WHERE p.thread_id=message.thread_id AND p.turn_item_id='migration:v1:turn-item:' || message.message_id) AS ordinal
+        /* T3-CUSTOM(expbkt3): END */
       FROM projection_thread_messages AS message
       LEFT JOIN orchestration_v2_projection_turn_items AS item
         ON item.turn_item_id = ${`${IMPORT_EVENT_PREFIX}:turn-item:`} || message.message_id

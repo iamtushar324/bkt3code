@@ -118,6 +118,7 @@ import {
   type EditorId,
   type ExecutionEnvironmentCapabilities,
   type FileManagerRevealKind,
+  // T3-CUSTOM(expbkt3): ForkWsAccess.requireThreadAccess fails with this error.
   OrchestrationGetSnapshotError,
   type OrchestrationV2Command,
   type GitActionProgressEvent,
@@ -2987,6 +2988,7 @@ export const layerServerLifecycleAndTelemetryWsRpc = (currentSessionId: AuthSess
           Effect.ignore,
         ),
       );
+      // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
       const handlers = ServerLifecycleAndTelemetryWsRpcGroup.of({
         [WS_METHODS.serverProbe]: (_input) =>
           Effect.map(DateTime.now, (now) => ({ serverTime: DateTime.formatIso(now) })),
@@ -3059,6 +3061,7 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
               }),
           ),
         );
+      // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
       const handlers = AuthAccessWsRpcGroup.of({
         [WS_METHODS.subscribeAuthAccess]: (_input) =>
           Stream.unwrap(
@@ -3150,6 +3153,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
         return { snapshotSequence, threads: [...threads.threads, ...threads.archivedThreads] };
       },
     );
+    // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
     const handlers = OrchestrationReadWsRpcGroup.of({
       [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input) =>
         readOmittableShellRows(
@@ -3369,6 +3373,7 @@ export const layerOrchestrationDispatchWsRpc = (options: {
           { discard: true },
         ).pipe(Effect.ignore);
       };
+      // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
       const handlers = OrchestrationDispatchWsRpcGroup.of({
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
@@ -3452,6 +3457,7 @@ export const layerVcsStatusAndWorkspaceWsRpc = VcsStatusAndWorkspaceWsRpcGroup.t
     const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
     const review = yield* ReviewService.ReviewService;
     const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+    // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
     const handlers = VcsStatusAndWorkspaceWsRpcGroup.of({
       // T3-CUSTOM(expbkt3): retain per-thread credential and action isolation.
       [WS_METHODS.subscribeVcsStatus]: (input) =>
@@ -3488,6 +3494,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
     const terminalViewerId = (metadata: { readonly client: { readonly id: number } }) =>
       `${terminalViewerPrefix}:${metadata.client.id}`;
     const prepareTerminalLaunch = yield* makePrepareTerminalLaunch(threadManagement.getThreadShell);
+    // T3-CUSTOM(expbkt3): handlers are kept so forkAccess.scopeCheck can wrap them on return.
     const handlers = TerminalWsRpcGroup.of({
       // T3-CUSTOM(expbkt3): retain per-thread credential and action isolation.
       [WS_METHODS.terminalOpen]: (input) =>
@@ -4592,6 +4599,7 @@ const layerWsRpc = (
                   cause,
                 }),
             ),
+            // T3-CUSTOM(expbkt3): re-indented by the fork's search wrapper above.
           ),
         [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: (input) =>
           // T3-CUSTOM(expbkt3): preserve fork identity, access and integration behavior.
@@ -5180,6 +5188,7 @@ const layerWsRpc = (
         [WS_METHODS.mcpGatewaySignOut]: (input) =>
           withAdminAccess(mcpGatewayAdminMessage, mcpSignIn.gatewaySignOut(input)),
         // T3-CUSTOM(expbkt3): END
+        // T3-CUSTOM(expbkt3): BEGIN — upstream provider/peer-link handlers, dedented (Layer.unwrap).
         [WS_METHODS.providerUploadFeedback]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(
@@ -5322,6 +5331,7 @@ const layerWsRpc = (
             // T3-CUSTOM(expbkt3)
             Effect.andThen(withAdminAccess(peerAdminMessage, peerLinkRequests.answer(input))),
           ),
+        // T3-CUSTOM(expbkt3): END
         // T3-CUSTOM(expbkt3): agents' config files belong to the host operator; members see none.
         [WS_METHODS.toolsAgentMcpServers]: () =>
           workflowsAllowed ? agentMcpServers.list : Effect.succeed({ servers: [] }),
@@ -5423,6 +5433,7 @@ const layerWsRpc = (
         [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),
         [WS_METHODS.serverSignalProcess]: (input) => processDiagnostics.signal(input),
         [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,
+        // T3-CUSTOM(expbkt3): upstream relay and PR handlers, dedented (Layer.unwrap).
         [WS_METHODS.cloudInstallRelayClient]: (_input) =>
           Stream.callback<RelayClientInstallProgressEvent, RelayClientInstallFailedError>((queue) =>
             relayClient
@@ -5610,6 +5621,7 @@ const layerWsRpc = (
           },
         ),
         // T3-CUSTOM(expbkt3): END
+        // T3-CUSTOM(expbkt3): upstream source-control handlers, dedented (Layer.unwrap).
         [WS_METHODS.sourceControlPublishHost]: (input) =>
           sourceControlRepositories.publishHost(input),
         [WS_METHODS.sourceControlSignInStart]: (input) => sourceControlSignIn.start(input),
@@ -5727,6 +5739,7 @@ const layerWsRpc = (
           );
         }),
         // T3-CUSTOM(expbkt3): END
+        // T3-CUSTOM(expbkt3): BEGIN — upstream project file handlers, dedented (Layer.unwrap).
         [WS_METHODS.projectsSearchEntries]: (input) =>
           workspaceEntries.search(input).pipe(
             Effect.mapError(
@@ -5818,6 +5831,7 @@ const layerWsRpc = (
         [WS_METHODS.workspaceScanFolders]: (input) => workspaceFolders.scan(input),
         [WS_METHODS.workspaceTaskFolder]: (input) =>
           taskFolders.find(input.worktreePath).pipe(Effect.map((taskFolder) => ({ taskFolder }))),
+        // T3-CUSTOM(expbkt3): END
         // T3-CUSTOM(expbkt3): adding a repository changes the thread's worktree, so it needs
         // thread access.
         [WS_METHODS.workspaceAddTaskFolderRepository]: (input) =>
@@ -5864,6 +5878,7 @@ const layerWsRpc = (
             });
           return yield* agentSessionImporter.importRecentAgentThreads(input);
         }), // T3-CUSTOM(expbkt3): imports retain actor ownership and visibility.
+        // T3-CUSTOM(expbkt3): BEGIN — upstream asset handlers, dedented (Layer.unwrap).
         [WS_METHODS.assetsCreateUrl]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* (input) {
@@ -5948,6 +5963,7 @@ const layerWsRpc = (
           }),
         [WS_METHODS.assetsPersistChatAttachments]: (input) =>
           persistChatAttachments(input).pipe(Effect.map((attachments) => ({ attachments }))),
+        // T3-CUSTOM(expbkt3): END
         // T3-CUSTOM(expbkt3): members read branch status only through a thread they can access.
         [WS_METHODS.subscribeVcsBranch]: (input) =>
           Stream.unwrap(

@@ -247,6 +247,7 @@ export const makeRestoreMissingWorktree = Effect.fn("makeRestoreMissingWorktree"
   });
 
   const addCheckout = Effect.fn("restoreMissingWorktree.addCheckout")(function* (
+    // T3-CUSTOM(expbkt3): input widened with the fork's afterPrune grant check.
     input: {
       readonly cwd: string;
       readonly worktreePath: string;

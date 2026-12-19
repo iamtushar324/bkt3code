@@ -5037,6 +5037,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const ref = yield* canonicalRef(input);
         const credential = yield* routingCredential;
+        // T3-CUSTOM(expbkt3): renamed; the fork derives the cache namespace from it below.
         const routingFingerprint =
           credential?.credentialFingerprint ?? (yield* requireProject(ref)).credentialScope;
         // T3-CUSTOM(expbkt3): partition profile reads and retain their verified viewer inside cache loaders.

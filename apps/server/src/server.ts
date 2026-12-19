@@ -1672,6 +1672,7 @@ const layerMakeServer = Layer.unwrap(
       ),
       Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(McpServerIcons.layer),
+      // T3-CUSTOM(expbkt3): the registry gets the fork's auth and settings layers.
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(
           // T3-CUSTOM(expbkt3): login-bound MCP requires settings and the shared auth session store.

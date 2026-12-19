@@ -1,4 +1,5 @@
 import { use } from "react";
+// T3-CUSTOM(expbkt3): useGT for the plan review comment byline.
 import { useGT, useMessages } from "gt-react";
 import { FileDiff } from "@pierre/diffs/react";
 import {

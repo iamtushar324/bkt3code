@@ -840,6 +840,7 @@ export function resolveSidebarThreadStatus(
     wokeAtDate !== null &&
     (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
     thread.settledOverride !== "settled";
+  // T3-CUSTOM(expbkt3): renamed so async questions can override the status below.
   const baseTopStatus =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {

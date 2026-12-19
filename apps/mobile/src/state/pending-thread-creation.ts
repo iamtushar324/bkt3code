@@ -173,6 +173,7 @@ export function pendingThreadCreationShell(
   if (!creation || !modelSelection) {
     return null;
   }
+  // T3-CUSTOM(expbkt3): the shell gains the fork's source-control profile field below.
   return {
     ...sharedPendingThreadCreationShell(
       { ...message, modelSelection, creation },
