@@ -12791,13 +12791,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             yield* applyWorkflowProgressWithoutTurn(message);
             // Buffer wake evidence before clearing the task from the roster.
             if (message.type === "system" && message.subtype === "task_notification") {
-              // T3-CUSTOM(expbkt3): a subagent that ends between turns completes its card at once.
-              yield* showSubagentEndBetweenTurns(liveQuery.nativeThreadId, message);
               yield* bufferWakeMessage({
                 nativeThreadId: liveQuery.nativeThreadId,
                 source: liveQuery.query,
                 message,
               });
+              // T3-CUSTOM(expbkt3): a subagent that ends between turns completes its card at once.
+              // After bufferWakeMessage, which reads the running status to buffer the wake.
+              yield* showSubagentEndBetweenTurns(liveQuery.nativeThreadId, message);
               yield* applyBackgroundTaskRosterMessage({
                 nativeThreadId: liveQuery.nativeThreadId,
                 message,

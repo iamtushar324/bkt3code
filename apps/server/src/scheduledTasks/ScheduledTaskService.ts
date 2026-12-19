@@ -109,7 +109,7 @@ import {
   scheduledTaskForkOptionsForRun,
   scheduledTaskOwner,
   scheduledPromptText,
-  scheduledTaskSteers,
+  withScheduledTaskIfBusySendMode,
 } from "./scheduledTaskForkOptions.expbkt3.ts";
 // T3-CUSTOM(expbkt3): watches — tasks that run once another session changes.
 import {
@@ -1421,6 +1421,10 @@ export const layer = Layer.effect(
         ) {
           return { task: active, threadId: null, dispatchFailed: false };
         }
+        // T3-CUSTOM(expbkt3): an explicit ifBusy picks the send mode the checks and the
+        // dispatch below use (scheduledTaskForkOptions.expbkt3.ts); the read never fails.
+        const forkOptions = yield* scheduledTaskForkOptionsForRun(sql, active.id);
+        const sendTask = withScheduledTaskIfBusySendMode(active, forkOptions);
         // A thread that stays busy would otherwise collect one copy of the
         // prompt per interval. A failed read falls through to the normal send.
         const checksQueuedRun =
@@ -1431,7 +1435,8 @@ export const layer = Layer.effect(
           // that moves back to the queue is covered by the lookup below.
           if (
             pendingMessageId !== null &&
-            scheduledTaskEffectiveSendMode(active) === "auto" &&
+            // T3-CUSTOM(expbkt3): the fork's ifBusy can make this mode "auto".
+            scheduledTaskEffectiveSendMode(sendTask) === "auto" &&
             (yield* threadManagement.hasUnreadSteer(threadId, pendingMessageId).pipe(
               Effect.mapError((cause) =>
                 taskError("Could not check scheduled steer delivery.", {
@@ -1453,7 +1458,8 @@ export const layer = Layer.effect(
             const promotes =
               occurrence.state === "queued" &&
               scheduledTaskThreadMode(active) === "continue" &&
-              active.sendMode === "auto" &&
+              // T3-CUSTOM(expbkt3): the fork's ifBusy can make this mode "auto".
+              sendTask.sendMode === "auto" &&
               !isSlashCommand(occurrence.message);
             // A pause or edit during the lookup wins over promoting the waiting copy.
             if (promotes && (yield* findTask(active.id))?.updatedAt !== active.updatedAt) {
@@ -1530,7 +1536,6 @@ export const layer = Layer.effect(
 
         // T3-CUSTOM(expbkt3): a watch runs only once its session changed; until
         // then a check just moves its next check on (scheduledTaskWatch.expbkt3.ts).
-        const forkOptions = yield* scheduledTaskForkOptionsForRun(sql, active.id);
         const watchNote = yield* scheduledTaskWatchNote({
           threadManagement,
           task: active,
@@ -1584,7 +1589,8 @@ export const layer = Layer.effect(
         // T3-CUSTOM(expbkt3): END
         const boundThreadId = active.threadId === null ? null : ThreadId.make(active.threadId);
         // The orchestrator queues a steer-or-start prompt that would not join the running turn as is.
-        const boundMode = scheduledTaskEffectiveSendMode(active);
+        // T3-CUSTOM(expbkt3): the fork's ifBusy can pick this mode.
+        const boundMode = scheduledTaskEffectiveSendMode(sendTask);
 
         // A bound thread can move to another project (No project to a project) while
         // this fires. Follow it; one move needs at most two retries. Same ids replay safely.
@@ -1604,9 +1610,6 @@ export const layer = Layer.effect(
               attachments: [],
               mode: boundMode,
               ...(threadMode === "fresh_session" ? { freshContext: true } : {}),
-              // T3-CUSTOM(expbkt3): a busy session takes the prompt as steering
-              // unless the task asks to queue (scheduledTaskForkOptions.expbkt3.ts).
-              ...(scheduledTaskSteers(forkOptions) ? { steerWhenSupported: true } : {}),
               createdBy: active.createdBy,
               creationSource: active.creationSource,
             })

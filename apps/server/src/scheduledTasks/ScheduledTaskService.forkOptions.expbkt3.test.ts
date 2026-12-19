@@ -162,8 +162,9 @@ it.effect("tags new sessions, snoozes quiet ones, keeps the model and pauses aft
       yield* scheduled.runNow({ id: bound.id });
       expect(sends).toHaveLength(1);
       expect(sends[0]?.actor).toBeNull();
-      // A busy session takes the prompt as steering by default.
-      expect(sends[0]?.input).toMatchObject({ mode: "queue", steerWhenSupported: true });
+      // Without ifBusy the run follows the task's sendMode, which defaults to queue.
+      expect(sends[0]?.input).toMatchObject({ mode: "queue" });
+      expect("steerWhenSupported" in (sends[0]?.input ?? {})).toBe(false);
       expect("modelSelection" in (sends[0]?.input ?? {})).toBe(false);
       const { tasks: stillRunning } = yield* scheduled.list();
       expect(stillRunning.find((task) => task.id === bound.id)?.enabled).toBe(true);
@@ -183,7 +184,7 @@ it.effect("tags new sessions, snoozes quiet ones, keeps the model and pauses aft
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
-it.effect("a bound run steers by default and queues on request", () =>
+it.effect("a bound run follows sendMode without ifBusy; ifBusy picks steer or queue", () =>
   Effect.gen(function* () {
     const sends: Array<ThreadManagementService.ThreadManagementSendInput> = [];
     const services = ScheduledTaskService.layer.pipe(
@@ -215,19 +216,26 @@ it.effect("a bound run steers by default and queues on request", () =>
       const scheduled = yield* ScheduledTaskService.ScheduledTaskService;
       const { task } = yield* scheduled.upsert({ ...baseTask, threadId: boundThreadId });
 
-      // No options: steer when the session can, and the prompt goes out unchanged.
+      // No options: upstream's sendMode (queue by default), and the prompt goes out unchanged.
       yield* scheduled.runNow({ id: task.id });
-      expect(sends[0]).toMatchObject({
-        mode: "queue",
-        steerWhenSupported: true,
-        text: "Check the nightly build.",
-      });
+      expect(sends[0]).toMatchObject({ mode: "queue", text: "Check the nightly build." });
+      expect("steerWhenSupported" in (sends[0] ?? {})).toBe(false);
 
-      // ifBusy alone (as schedule_task stores it) changes only the delivery.
+      // ifBusy steer (as t3_schedule and schedule_task store it) sends with upstream's auto mode.
+      yield* writeScheduledTaskForkOptions(sql, task.id, { ifBusy: "steer" });
+      yield* scheduled.runNow({ id: task.id });
+      expect(sends[1]).toMatchObject({ mode: "auto", text: "Check the nightly build." });
+
+      // ifBusy queue wins over a task saved with sendMode auto, and changes only the delivery.
+      yield* scheduled.upsert({
+        ...baseTask,
+        id: task.id,
+        threadId: boundThreadId,
+        sendMode: "auto",
+      });
       yield* writeScheduledTaskForkOptions(sql, task.id, { ifBusy: "queue" });
       const { task: queued } = yield* scheduled.runNow({ id: task.id });
-      expect(sends[1]).toMatchObject({ mode: "queue", text: "Check the nightly build." });
-      expect("steerWhenSupported" in (sends[1] ?? {})).toBe(false);
+      expect(sends[2]).toMatchObject({ mode: "queue", text: "Check the nightly build." });
       expect(queued).toMatchObject({ enabled: true, lastRunStatus: "succeeded" });
     }).pipe(Effect.provide(services));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),

@@ -360,7 +360,7 @@ const deliver = (projection: OrchestrationV2ThreadProjection, wake = true) =>
             recoverDelegatedTask: () => Effect.void,
             dispatch: (command) => {
               commands.push(command);
-              return Effect.succeed({} as never);
+              return Effect.succeed({ sequence: 0, storedEvents: [] } as never);
             },
           }),
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),

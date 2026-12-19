@@ -18,6 +18,7 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
   type ScheduledTask,
+  scheduledTaskEffectiveSendMode,
   type ScheduledTaskUpsertInput,
   ThreadCustomGroup,
   type UserId,
@@ -44,6 +45,7 @@ import {
   readAllScheduledTaskForkOptions,
   readScheduledTaskForkOptions,
   scheduledTaskOwner,
+  withScheduledTaskIfBusySendMode,
   writeScheduledTaskForkOptions,
   type ScheduledTaskForkOptions,
 } from "../../../scheduledTasks/scheduledTaskForkOptions.expbkt3.ts";
@@ -237,7 +239,11 @@ const targetOf = (view: ScheduleView, context: ScheduleContext) => {
   if (task.threadId !== null) {
     const shell = context.sessions.get(task.threadId);
     const ref = shortRef(task.threadId);
-    const ifBusy = options.ifBusy ?? "steer";
+    // Without a stored ifBusy (a task made in the app) a run follows its sendMode.
+    const ifBusy =
+      scheduledTaskEffectiveSendMode(withScheduledTaskIfBusySendMode(task, options)) === "auto"
+        ? ("steer" as const)
+        : ("queue" as const);
     return {
       text: `into session \`${ref}\`${shell === undefined ? "" : ` ${oneLine(shell.title, 60)}`}${shell?.archivedAt != null ? " (archived)" : ""}${ifBusy === "queue" ? " (queued when busy)" : ""}`,
       data: {
@@ -785,7 +791,9 @@ const createSchedule = Effect.fn("agentToolkit.createSchedule")(function* (
       creationSource: "mcp",
     };
   }
-  if (input.ifBusy !== undefined) options = { ...options, ifBusy: input.ifBusy };
+  // A new schedule into a session steers by default; the stored choice keeps it so.
+  const ifBusy = input.ifBusy ?? (input.project === undefined ? "steer" : undefined);
+  if (ifBusy !== undefined) options = { ...options, ifBusy };
   const commandId =
     input.clientRequestId === undefined
       ? undefined

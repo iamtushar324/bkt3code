@@ -183,6 +183,7 @@ import {
 } from "../scheduledTasks/scheduledTaskCustomGroup.expbkt3.ts";
 // T3-CUSTOM(expbkt3): steer (default) or queue when a task's bound thread is busy.
 import {
+  saveNewScheduledTaskIfBusyForMcp,
   saveScheduledTaskIfBusyForMcp,
   withScheduledTaskIfBusy,
 } from "../scheduledTasks/scheduledTaskForkOptions.expbkt3.ts";
@@ -2915,7 +2916,7 @@ const make = Effect.gen(function* () {
       // T3-CUSTOM(expbkt3): the custom group of the threads this task's runs create,
       // and whether a run steers or queues when its bound thread is busy.
       yield* saveScheduledTaskCustomGroupForMcp(forkSql, task.id, input.customGroup);
-      yield* saveScheduledTaskIfBusyForMcp(forkSql, task.id, input.ifBusy);
+      yield* saveNewScheduledTaskIfBusyForMcp(forkSql, task, input.ifBusy, input.sendMode);
       return yield* summarizeScheduledTask(scope, { parent, limits }, task);
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(

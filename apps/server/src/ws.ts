@@ -2131,7 +2131,17 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         readShellReplay({
           events: Stream.fromIterable(replayed),
           reads: shellFeedSources(feedServices),
-        }).pipe(Effect.flatMap(view.applyReplay), Effect.map(rpcInitialItems)),
+        }).pipe(
+          Effect.flatMap(view.applyReplay),
+          // The marker shares the replay's chunk, so RPC sends both in one frame, as upstream does.
+          Effect.map((items) =>
+            rpcInitialItems<OrchestrationV2ShellStreamItem>(
+              input.requestCompletionMarker === true
+                ? [...items, { kind: "synchronized", throughSequence: highWater }]
+                : items,
+            ),
+          ),
+        ),
       );
       return composeShellStreamWithEnrichment({
         initial: initialEnrichmentItems({
@@ -2142,7 +2152,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
             knownProjectIdentities: input.knownProjectIdentities,
           }),
         }),
-        tail: Stream.concat(Stream.concat(replay, completionMarker(highWater)), liveFrom(view)),
+        tail: Stream.concat(replay, liveFrom(view)),
         enrichment: enrichmentRefreshes.pipe(Stream.map(view.filterEnrichment)),
       });
       // T3-CUSTOM(expbkt3): END

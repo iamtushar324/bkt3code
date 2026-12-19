@@ -438,6 +438,7 @@ it.effect.each([false, true])(
         providerThread: { id: "provider-thread", nativeThreadRef: null },
         runOrdinal: 1,
         modelSelection: { model: "test-model" },
+        message: { attachments: [] },
       } as never);
       if (race) f.state.onInspect = start.pipe(Effect.orDie);
       else yield* start;
