@@ -16,7 +16,10 @@ import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import * as ThreadSearch from "../src/orchestration-v2/ThreadSearch.ts";
 import * as LegacyImporter from "../src/orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import { EventSinkV2 } from "../src/orchestration-v2/EventSink.ts";
-import { ProviderAdapterRegistryV2 } from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
+import {
+  ProviderAdapterRegistryLookupError,
+  ProviderAdapterRegistryV2,
+} from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import { planProjectCommand } from "../src/orchestration-v2/ProjectCommands.ts";
 import { OrchestrationEngineLive } from "../src/orchestration-v2/Layers/OrchestrationEngine.ts";
 import { ProjectionSnapshotQueryLive } from "../src/orchestration-v2/Layers/ProjectionSnapshotQuery.ts";
@@ -26,6 +29,9 @@ export function makeForkCompatibilityTestLayer(name: string) {
   const registry = Layer.mock(ProviderAdapterRegistryV2)({
     get: () => Effect.die("Provider execution is outside this test."),
     list: () => Effect.succeed([ProviderInstanceId.make("codex")]),
+    // Layer.mock stubs a missing optional method with one that dies, so it must be explicit.
+    getMetadata: (instanceId) =>
+      Effect.fail(new ProviderAdapterRegistryLookupError({ instanceId })),
   });
   const runtime = layerWithRegistry({ name }, registry, {
     runEffectWorker: false,

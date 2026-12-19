@@ -417,7 +417,15 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
       if (next !== state) pendingVisits.set(threadId, "visit");
       return next;
     });
-    if (pendingVisits.get(threadId) === "visit") debouncedPersistState.flush();
+    if (pendingVisits.get(threadId) !== "visit") return;
+    // Re-queue what the early write stored, so the next debounced write merges it
+    // again over a snapshot another tab wrote in between.
+    const visits = [...pendingVisits];
+    const preferences = pendingPreferences;
+    debouncedPersistState.flush();
+    for (const [id, action] of visits) pendingVisits.set(id, action);
+    pendingPreferences = preferences;
+    debouncedPersistState.maybeExecute(useUiStateStore.getState());
   },
   // T3-CUSTOM(expbkt3): END
   markThreadUnread: (threadId, latestTurnCompletedAt) =>

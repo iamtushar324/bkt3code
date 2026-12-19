@@ -1,5 +1,3 @@
-// T3-CUSTOM(expbkt3): fork env overlay code uses NodeJS.ProcessEnv.
-// oxlint-disable effecttsgo/node-builtin-import -- the fork env overlay types use NodeJS.ProcessEnv.
 // T3-CUSTOM(expbkt3): fork execution environment overlays the provider instance.
 import { mergeSourceControlEnvironment } from "@t3tools/provider-core/server/sourceControlExecutionEnvironment.expbkt3";
 

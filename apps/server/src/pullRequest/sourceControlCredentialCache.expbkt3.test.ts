@@ -183,7 +183,7 @@ it.effect(
               PullRequestProviderRegistry.fromProviders([provider]),
             ),
             Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => Effect.succeed(undefined),
+              resolveLink: () => Effect.undefined,
               // No web-host resolver, so the remote's own host stands, as upstream's tests mock it.
               get: () => Effect.succeed({} as SourceControlProvider["Service"]),
             }),

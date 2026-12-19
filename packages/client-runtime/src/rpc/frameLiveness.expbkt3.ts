@@ -30,11 +30,14 @@ export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>) =>
     }),
   );
 
-/** True when the session received a frame at or after `sinceMillis`. */
+/**
+ * True when the session received a frame after `sinceMillis`. A frame in the same
+ * millisecond as the probe start came before it, so a silent socket is not taken for busy.
+ */
 export const receivedFrameSince = (
   lastFrameAt: Effect.Effect<number> | undefined,
   sinceMillis: number,
 ): Effect.Effect<boolean> =>
   lastFrameAt === undefined
     ? Effect.succeed(false)
-    : Effect.map(lastFrameAt, (at) => at >= sinceMillis);
+    : Effect.map(lastFrameAt, (at) => at > sinceMillis);

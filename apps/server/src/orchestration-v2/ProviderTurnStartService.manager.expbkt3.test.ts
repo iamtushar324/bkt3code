@@ -248,6 +248,8 @@ function fixture(
               routableSubagents: [],
             }),
           getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+          // Upstream's start reads background items an earlier run left on the provider thread.
+          getInheritedBackgroundTurnItems: () => Effect.succeed([]),
           getRun: (_threadId, id) =>
             Effect.sync(() => projection.runs.find((candidate) => candidate.id === id)),
           // `start` reads the thread's worktree path to take the workspace lease;

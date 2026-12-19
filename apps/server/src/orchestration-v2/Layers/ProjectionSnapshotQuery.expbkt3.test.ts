@@ -106,7 +106,11 @@ it.effect("imports a v1 transcript on the writer, then reads the session on the 
       assert.isTrue(Option.isSome(first.value));
       const writes = first.statements.filter(({ query }) => /\b(INSERT|UPDATE)\b/i.test(query));
       assert.isAbove(writes.length, 0);
-      assert.deepEqual([...new Set(writes.map(({ connection }) => connection))], ["writer"]);
+      // Upstream's withAtomicBatches runs event writes on a reserved writer connection that
+      // carries no db.connection tag, so require the writer and forbid only the reader.
+      const writeConnections = new Set(writes.map(({ connection }) => connection));
+      assert.isTrue(writeConnections.has("writer"));
+      assert.isFalse(writeConnections.has("reader"));
 
       // The transcript is in place now, so the import check costs nothing and every
       // statement of the session read runs on the reader.

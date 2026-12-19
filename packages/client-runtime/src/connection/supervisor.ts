@@ -72,8 +72,7 @@ const CONNECTION_ESTABLISHMENT_TIMEOUT = "15 seconds";
 const establishmentTimeout = Duration.fromInputUnsafe(CONNECTION_ESTABLISHMENT_TIMEOUT);
 const synchronizationTimeout = Duration.fromInputUnsafe("75 seconds");
 const CONNECTION_PROBE_TIMEOUT = "15 seconds";
-// T3-CUSTOM(expbkt3): 8 s, not 3 s. A server busy for a few seconds is slow, not gone (TEC-1837).
-const QUICK_CONNECTION_PROBE_TIMEOUT = QUICK_PROBE_TIMEOUT;
+const QUICK_CONNECTION_PROBE_TIMEOUT = "3 seconds";
 // After a long suspension pooled connections are often dead too, so the host
 // check can hang with the socket. A replacement is cheaper than the wait.
 const LONG_RESUME_PROBE_TIMEOUT = "1500 millis";
@@ -1057,6 +1056,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   // The replacement connected before the live socket answered, so the session
   // on screen stays until the next attempt publishes its successor.
   let replacementReady = false;
+  // T3-CUSTOM(expbkt3): set when a silent probe timeout that may be a server stall ends a session.
+  let jitterAfterProbeTimeout = false;
   // Counted apart from the attempt that adopts the replacement, so that attempt
   // still gives a route that reached synchronizing its snapshot budget.
   const replacementSynchronizedRoutes = yield* Ref.make(0);
@@ -1214,15 +1215,23 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const answersQuickly = (routeKind: ConnectionRouteKind | undefined) =>
     routeKind === "loopback" || routeKind === "lan";
 
+  // T3-CUSTOM(expbkt3): BEGIN — off LAN and loopback a quick probe waits 8 s, not 3 s: a busy
+  // remote host such as bkt3 is slow, not gone. LAN and loopback keep upstream's 3 s (TEC-1837).
+  const quickProbeTimeoutFor = (routeKind: ConnectionRouteKind | undefined): Duration.Input =>
+    answersQuickly(routeKind) ? QUICK_CONNECTION_PROBE_TIMEOUT : QUICK_PROBE_TIMEOUT;
+  // T3-CUSTOM(expbkt3): END
+
   const probeTimeoutFor = (
     next: ConnectedLeaseSignal,
     routeKind: ConnectionRouteKind | undefined,
   ): Duration.Input | undefined => {
     switch (next._tag) {
       case "RetryRequested":
-        return QUICK_CONNECTION_PROBE_TIMEOUT;
+        // T3-CUSTOM(expbkt3): 8 s off LAN and loopback (TEC-1837).
+        return quickProbeTimeoutFor(routeKind);
       case "NetworkChanged":
-        return next.network === "offline" ? QUICK_CONNECTION_PROBE_TIMEOUT : undefined;
+        // T3-CUSTOM(expbkt3): 8 s off LAN and loopback (TEC-1837).
+        return next.network === "offline" ? quickProbeTimeoutFor(routeKind) : undefined;
       case "Wakeup":
         if (next.reason === "application-active") {
           return CONNECTION_PROBE_TIMEOUT;
@@ -1457,7 +1466,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           // A frame shows the socket still works, so its probe gets the usual resume time.
           if (longResume) {
             const aliveDeadline =
-              longResumeStartedAt + Duration.toNanosUnsafe(QUICK_CONNECTION_PROBE_TIMEOUT);
+              // T3-CUSTOM(expbkt3): 8 s off LAN and loopback (TEC-1837).
+              longResumeStartedAt + Duration.toNanosUnsafe(quickProbeTimeoutFor(routeKind));
             if (aliveDeadline > deadline) deadline = aliveDeadline;
           }
           if (recheck) yield* startSilentSocketCheck;
@@ -1507,6 +1517,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
               (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(QUICK_PROBE_TIMEOUT);
             continue;
           }
+          // A path change or a retry is not a server stall, so it reconnects without the jitter.
+          jitterAfterProbeTimeout = !decisive;
           // T3-CUSTOM(expbkt3): END
           return yield* new ConnectionTransientError({
             reason: "timeout",
@@ -1537,7 +1549,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         resuming ||= isResume(probeEvent.signal);
         const signalTimeout = probeTimeoutFor(probeEvent.signal, routeKind);
         // T3-CUSTOM(expbkt3): BEGIN — a path change during the probe makes its silence decisive.
-        // Every probe timeout but a long resume's is at least QUICK_PROBE_TIMEOUT (8 s) from the
+        // Off LAN and loopback every probe timeout but a long resume's is at least 8 s from the
         // signal, so a second signal cannot cut a running probe below 8 s (TEC-1837).
         if (signalTimeout !== undefined && isDecisiveProbeSignal(probeEvent.signal)) {
           decisive = true;
@@ -1953,7 +1965,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         // T3-CUSTOM(expbkt3): BEGIN — after a probe timeout, wait 0-2 s at random first. Clients
         // that saw the same server stall then do not all reconnect at once. A signal (a
         // retry, a disconnect, a return to the app) ends the wait early (TEC-1837).
-        if (error.reason === "timeout") {
+        const jitter = jitterAfterProbeTimeout;
+        jitterAfterProbeTimeout = false;
+        if (error.reason === "timeout" && jitter) {
           const jitterMs = probeTimeoutReconnectJitterMs(yield* Random.next);
           if (jitterMs > 0) {
             yield* waitForRetrySignal(jitterMs);

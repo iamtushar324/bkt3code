@@ -331,12 +331,17 @@ export interface RpcSessionOptions {
   readonly providerStatusDeltas?: boolean;
   readonly modelCapabilityProfiles?: boolean;
   readonly pingInterval?: Duration.Input;
+  // T3-CUSTOM(expbkt3): BEGIN — the BK clients pass 30 s: bkt3 stalls of 3-14 s dropped live
+  // sockets, and each reconnect added load (TEC-1837). Unset keeps upstream's PING_TIMEOUT.
+  readonly pingTimeout?: Duration.Input;
+  // T3-CUSTOM(expbkt3): END
   readonly onInitialConfig?: () => void;
 }
 
 export type ServerConfigSubscriptionDefaults = Omit<
   RpcSessionOptions,
-  "pingInterval" | "onInitialConfig"
+  // T3-CUSTOM(expbkt3): pingTimeout is a socket option too.
+  "pingInterval" | "pingTimeout" | "onInitialConfig"
 >;
 
 /** Config subscription options the connection's sessions were opened with. */
@@ -509,6 +514,14 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     options.pingInterval === undefined
       ? DEFAULT_PING_INTERVAL
       : Duration.fromInputUnsafe(options.pingInterval);
+  // T3-CUSTOM(expbkt3): BEGIN — see RpcSessionOptions.pingTimeout.
+  const pingTimeout =
+    options.pingTimeout === undefined
+      ? PING_TIMEOUT_DURATION
+      : Duration.fromInputUnsafe(options.pingTimeout);
+  const pingTimeoutSeconds =
+    options.pingTimeout === undefined ? PING_TIMEOUT_SECONDS : Duration.toSeconds(pingTimeout);
+  // T3-CUSTOM(expbkt3): END
   const pingCohort: PingCohort = new Set();
   const withoutDeltaOptions = (
     input: ServerConfigSubscriptionInput,
@@ -558,7 +571,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             )
           : pingTimedOut
             ? translatableDetail(
-                msg`${{ host: connection.label }} stopped responding for ${{ seconds: String(PING_TIMEOUT_SECONDS) }}s.`,
+                // T3-CUSTOM(expbkt3): the session's own ping timeout.
+                msg`${{ host: connection.label }} stopped responding for ${{ seconds: String(pingTimeoutSeconds) }}s.`,
                 UNRESPONSIVE_HOST_HINT,
               )
             : translatableDetail(msg`${{ host: connection.label }} disconnected.`)),
@@ -601,7 +615,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         const socket = joinSocketFrameParts(yield* Effect.service(Socket.Socket));
         return withIdleOnlyClientPings(socket, clock, {
           pingInterval,
-          pingTimeout: PING_TIMEOUT_DURATION,
+          // T3-CUSTOM(expbkt3): the session's own ping timeout.
+          pingTimeout,
           onPingTimeout: () => {
             pingTimedOut = true;
           },

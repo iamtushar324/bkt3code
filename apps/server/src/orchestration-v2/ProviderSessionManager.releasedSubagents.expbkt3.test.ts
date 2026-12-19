@@ -310,6 +310,8 @@ function fixture(
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
               getThread: (threadId) =>
                 Effect.fail(new ProjectionStore.ProjectionStoreThreadNotFoundError({ threadId })),
+              // Upstream's open checks for a deleted thread; these threads have no app row.
+              findThread: () => Effect.succeed(null),
               getThreadRecords: (threadId) =>
                 Effect.succeed({
                   thread: { id: threadId },
@@ -338,8 +340,8 @@ function fixture(
             }),
             // Every open now issues an MCP credential; these tests only need one to exist.
             Layer.mock(McpSessionRegistry.McpSessionRegistry)({
-              inspectUpstreamServers: () => Effect.succeed(undefined),
-              resolve: () => Effect.succeed(undefined),
+              inspectUpstreamServers: () => Effect.undefined,
+              resolve: () => Effect.undefined,
               issue: (request) =>
                 Effect.succeed({
                   config: {

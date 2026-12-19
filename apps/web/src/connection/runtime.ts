@@ -64,6 +64,8 @@ const layerProvidedClientConnection = layerClientState.pipe(
     Connection.layerWithOptions({
       ...WEB_SERVER_CONFIG_SUBSCRIPTION_OPTIONS,
       pingInterval: "10 seconds",
+      // T3-CUSTOM(expbkt3): 30 s ping timeout: bkt3 stalls of 3-14 s dropped live sockets.
+      pingTimeout: "30 seconds",
     }),
   ),
   Layer.provideMerge(

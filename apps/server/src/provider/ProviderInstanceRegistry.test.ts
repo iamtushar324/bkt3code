@@ -603,6 +603,8 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           'import * as fs from "node:fs";',
           'import * as readline from "node:readline";',
           'if (process.argv.includes("--version")) { process.stdout.write("claude 2.1.219\\n"); process.exit(0); }',
+          // T3-CUSTOM(expbkt3): answer the fork's `claude auth status` probe; it never exits.
+          'if (process.argv.includes("auth") && process.argv.includes("status")) { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "oauth" }) + "\\n"); process.exit(0); }',
           `const statePath = ${JSON.stringify(probeStatePath)};`,
           `const logPath = ${JSON.stringify(probeLogPath)};`,
           "const lines = readline.createInterface({ input: process.stdin });",

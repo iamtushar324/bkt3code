@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
 import { expect, vi } from "vite-plus/test";
 import {
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   PersonalMcpIntegrationId,
   MessageId,
@@ -159,6 +160,7 @@ function fixture(provider = "codex") {
   const eventSink = Layer.mock(EventSink.EventSinkV2)({ write: () => Effect.succeed([]) });
   const projections = Layer.mock(ProjectionStore.ProjectionStoreV2)({
     getThread: () => Effect.succeed(thread as never),
+    findThread: () => Effect.succeed(thread as never),
     getThreadRecords: () =>
       Effect.succeed({
         thread,
@@ -193,7 +195,12 @@ function fixture(provider = "codex") {
         CommandOutputHub.layer.pipe(Layer.provide(Layer.merge(eventSink, projections))),
         Layer.mock(ServerSettings.ServerSettingsService)({
           getSettings: Effect.succeed({
-            experimental: { externalMcp: { enabled: true } },
+            // Upstream now resolves MCP servers and skills on every open, so start from defaults.
+            ...DEFAULT_SERVER_SETTINGS,
+            experimental: {
+              ...DEFAULT_SERVER_SETTINGS.experimental,
+              externalMcp: { ...DEFAULT_SERVER_SETTINGS.experimental.externalMcp, enabled: true },
+            },
             projectSettingsOverrides: {},
             enableAgentBrowserAccess: false,
             enableAgentDeviceAccess: false,

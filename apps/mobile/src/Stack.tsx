@@ -1110,15 +1110,12 @@ export const RootStack = RootStackConfig.with(function AdaptiveRootStack({ Navig
   /* oxlint-enable react/no-unstable-nested-components */
 });
 
-// T3-CUSTOM(expbkt3): register the navigator at the upstream declaration owner.
 type RootStackType = typeof RootStack;
 
-// T3-CUSTOM(expbkt3): derive fork paths from the static navigator.
 const navigationPathConfig = {
   screens: createPathConfigForStaticNavigation(RootStack) ?? {},
 };
 
-// T3-CUSTOM(expbkt3): augment the core declaration that owns the root navigator.
-declare module "@react-navigation/core" {
+declare module "@react-navigation/native" {
   interface RootNavigator extends RootStackType {}
 }

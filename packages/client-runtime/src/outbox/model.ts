@@ -61,6 +61,24 @@ export class ThreadOutboxPersistenceError extends Schema.TaggedError<ThreadOutbo
 
 type ClientTurnStartCommand = import("../operations/commands.ts").StartThreadTurnInput;
 
+// Mirrors the client launch bootstrap: a worktree send may omit its base branch while
+// Git status is pending, and may name a plain folder's base or tracked repositories.
+const QueuedThreadBootstrapSchema = Schema.Struct({
+  ...ThreadTurnStartBootstrap.fields,
+  existingThread: Schema.optional(Schema.Struct({ projectId: ProjectId, title: Schema.String })),
+  prepareWorktree: Schema.optional(
+    Schema.Struct({
+      requireWorktree: Schema.optional(Schema.Boolean),
+      projectCwd: Schema.String,
+      baseBranch: Schema.optional(Schema.String),
+      plainProjectBaseBranch: Schema.optional(Schema.String),
+      branch: Schema.optional(Schema.String),
+      startFromOrigin: Schema.optional(Schema.Boolean),
+      repositories: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String }))),
+    }),
+  ),
+});
+
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
   projectTitle: Schema.optional(Schema.String),
@@ -138,7 +156,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   freshContext: Schema.optional(Schema.Boolean),
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
-  bootstrap: Schema.optional(ThreadTurnStartBootstrap),
+  bootstrap: Schema.optional(QueuedThreadBootstrapSchema),
   sourceProposedPlan: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
   titleSeed: Schema.optional(Schema.String),
   creation: Schema.optional(QueuedThreadCreationSchema),

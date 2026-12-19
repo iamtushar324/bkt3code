@@ -7,7 +7,7 @@
  * proof of a dead socket when no frame arrived while it ran.
  */
 
-/** A retried probe, and every probe started by a quick signal, waits this long. */
+/** A retried probe, and off LAN and loopback every quick-signal probe, waits this long. */
 export const QUICK_PROBE_TIMEOUT = "8 seconds";
 
 /** Silent late probes in a row that end a session no signal marked as a path change. */

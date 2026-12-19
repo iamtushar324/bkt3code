@@ -12,6 +12,7 @@ import { use, useMemo } from "react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
+import { textDirection } from "../../textDirection";
 import { PlanCardContext } from "./planCardContext";
 import { usePlanCardWidthStore } from "./planCardWidthStore";
 import {
@@ -31,6 +32,7 @@ export function PlanCardHeading({
   const card = use(PlanCardContext);
   const summary = useMemo(() => summarizePlan(planMarkdown), [planMarkdown]);
   const status = card?.plan.status;
+  const displayedTitle = planCardTitle(planMarkdown, title);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span
@@ -42,8 +44,12 @@ export function PlanCardHeading({
       <div className="min-w-0 flex-1">
         {/* Same heading level as the message author headings in the timeline,
             so a plan's own headings nest beneath it in the outline. */}
-        <h3 className="truncate font-semibold text-foreground text-sm" data-thread-find-text="true">
-          {planCardTitle(planMarkdown, title)}
+        <h3
+          className="truncate font-semibold text-foreground text-sm"
+          data-thread-find-text="true"
+          dir={textDirection(displayedTitle)}
+        >
+          {displayedTitle}
         </h3>
         <p className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground text-xs">
           <span>Plan</span>

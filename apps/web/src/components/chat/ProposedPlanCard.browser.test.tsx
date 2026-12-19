@@ -30,7 +30,10 @@ it("collapses a long plan whose lines end in bare carriage returns", async () =>
   );
 
   await expect.element(screen.getByRole("button", { name: "Expand plan" })).toBeVisible();
-  await expect.element(screen.getByText("Step 21")).not.toBeInTheDocument();
+  // T3-CUSTOM(expbkt3): BEGIN a folded plan stays mounted, clipped by its fold, for comments.
+  await expect.element(screen.getByText("Step 21")).toBeInTheDocument();
+  expect(screen.getByText("Step 21").element().closest("[data-thread-find-fold]")).not.toBeNull();
+  // T3-CUSTOM(expbkt3): END
   await screen.getByRole("button", { name: "Expand plan" }).click();
   await expect.element(screen.getByText("Step 21")).toBeVisible();
 });

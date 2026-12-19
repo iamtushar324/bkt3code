@@ -96,14 +96,12 @@ describe("pairing credential payload", () => {
     // A client must never mint a credential that impersonates a teammate, so no member of
     // the (plain | peer-link) payload union accepts a subject. `requireProofOfPossession`
     // only restricts redemption, so it is safe to accept from a client.
+    const [plain, peerLink] = AuthCreatePairingCredentialInput.members;
+    const shared = ["label", "scopes", "requireProofOfPossession", "access", "purpose"];
+    // Upstream's `bindToSessionKey` only binds redemption to the caller's own DPoP key.
+    expect(Object.keys(plain.fields)).toEqual([...shared, "bindToSessionKey"]);
+    expect(Object.keys(peerLink.fields)).toEqual(shared);
     for (const member of AuthCreatePairingCredentialInput.members) {
-      expect(Object.keys(member.fields)).toEqual([
-        "label",
-        "scopes",
-        "requireProofOfPossession",
-        "access",
-        "purpose",
-      ]);
       expect(Object.keys(member.fields)).not.toContain("subject");
     }
 

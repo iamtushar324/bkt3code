@@ -306,8 +306,8 @@ describe("EnvironmentSupervisor late probes", () => {
       }).pipe(Effect.provide(harness.dependencies));
 
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
-      // A network change makes the first silent timeout decisive.
-      yield* harness.wake("network-changed");
+      // Two silent foreground probes look like a server stall, so the reconnect waits.
+      yield* harness.wake("application-active");
       yield* advanceClockUntilState(
         supervisor.state,
         (state) => state.phase === "connecting" && state.generation === 1,
@@ -323,6 +323,31 @@ describe("EnvironmentSupervisor late probes", () => {
         "250 millis",
         8,
       );
+      expect(reconnected.attempt).toBe(1);
+      expect(yield* Ref.get(harness.sessionCount)).toBe(2);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("reconnects without the jitter after a network change ends a silent session", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        lastFrameAt: () => Effect.succeed(0),
+        probe: (attempt) => (attempt === 1 ? Effect.never : Effect.void),
+      });
+      const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+
+      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+      const wokeAt = yield* Clock.currentTimeMillis;
+      // The path changed, so the first silent 15 s probe timeout is decisive.
+      yield* harness.wake("network-changed");
+      const reconnected = yield* advanceClockUntilState(
+        supervisor.state,
+        (state) => state.phase === "connected" && state.generation === 2,
+      );
+      // With the jitter (close to 2 s here) the reconnect would come at 17 s or later.
+      expect((yield* Clock.currentTimeMillis) - wokeAt).toBeLessThan(17_000);
       expect(reconnected.attempt).toBe(1);
       expect(yield* Ref.get(harness.sessionCount)).toBe(2);
     }).pipe(Effect.provide(TestClock.layer())),
