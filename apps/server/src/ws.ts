@@ -242,7 +242,6 @@ import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
-  SHELL_EVENT_BATCH_SIZE,
   applyShellStreamWireOptions,
   bufferShellLiveStream,
   composeShellStreamWithEnrichment,
@@ -263,10 +262,12 @@ import {
 import {
   acquireShellFeed,
   readShellReplay,
+  readShellReplayFromChanges,
   shellFeedSources,
   tapShellFeed,
   type ShellFeedBatch,
 } from "./orchestration-v2/ShellFeed.expbkt3.ts";
+import { shellReplayFromChanges } from "./orchestration-v2/ShellChangeLog.ts";
 // T3-CUSTOM(expbkt3): END
 import {
   ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
@@ -2075,13 +2076,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
           "orchestration_v2.shell_resume_changes": resume.changes.length,
         }),
       });
-      // T3-CUSTOM(expbkt3): the shared feed replays the events of the gap, not the change log,
-      // so a "changes" plan resumes only within one event batch; past it, a snapshot.
-      if (
-        resume.kind === "snapshot" ||
-        (resume.kind === "changes" &&
-          resume.throughSequence - afterSequence > SHELL_EVENT_BATCH_SIZE)
-      ) {
+      if (resume.kind === "snapshot") {
         return yield* fromSnapshot;
       }
       const highWater = resume.throughSequence;
@@ -2097,19 +2092,28 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       subagentThreadIds = new Set(yield* threadManagement.listActiveSubagentThreadIds());
 
       const loaded = yield* loadProjectMetadataSnapshot(highWater);
+      // A gap past the event caps replays the change log's rows, as upstream does: no event read.
+      const changed =
+        resume.kind === "changes"
+          ? shellReplayFromChanges(resume.changes, afterSequence, subagentThreadIds)
+          : undefined;
       // Read before replying: the range is budgeted above, and a prune pass during the read
       // publishes its boundary first, so the recheck below catches deleted rows.
-      const replayed = yield* applicationEvents
-        .readApplicationEvents({
-          afterSequence,
-          throughSequence: highWater,
-          // A row a newer build wrote (e.g. after a downgrade) must not fail
-          // every shell resubscribe. The live tail below resumes from
-          // highWater, so a dropped row never hides later events.
-          skipUnknownEventTypes: true,
-        })
-        .pipe(Stream.filter(filterSubagentTranscript), Stream.runCollect);
+      const replayed =
+        changed !== undefined
+          ? []
+          : yield* applicationEvents
+              .readApplicationEvents({
+                afterSequence,
+                throughSequence: highWater,
+                // A row a newer build wrote (e.g. after a downgrade) must not fail
+                // every shell resubscribe. The live tail below resumes from
+                // highWater, so a dropped row never hides later events.
+                skipUnknownEventTypes: true,
+              })
+              .pipe(Stream.filter(filterSubagentTranscript), Stream.runCollect);
       if (
+        changed === undefined &&
         afterSequence < highWater &&
         afterSequence < (yield* applicationEvents.prunedThroughSequence)
       ) {
@@ -2128,11 +2132,18 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       });
       // One batched read of the distinct threads in the gap, not one read per event.
       const replay = Stream.unwrap(
-        readShellReplay({
-          events: Stream.fromIterable(replayed),
-          reads: shellFeedSources(feedServices),
-        }).pipe(
-          Effect.flatMap(view.applyReplay),
+        Effect.flatMap(
+          changed !== undefined
+            ? readShellReplayFromChanges({
+                changes: changed,
+                reads: shellFeedSources(feedServices),
+              })
+            : readShellReplay({
+                events: Stream.fromIterable(replayed),
+                reads: shellFeedSources(feedServices),
+              }),
+          view.applyReplay,
+        ).pipe(
           // The marker shares the replay's chunk, so RPC sends both in one frame, as upstream does.
           Effect.map((items) =>
             rpcInitialItems<OrchestrationV2ShellStreamItem>(

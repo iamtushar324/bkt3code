@@ -449,8 +449,20 @@ it.effect(
           continueThreadsAfterServerUpdate: false,
         });
         const recover = yield* Recovery.ProviderRuntimeRecoveryService;
+        const recoveryIds = yield* projections.getRecoveryThreadIds("runtime");
+        const before = yield* projections.getRuntimeRecoveryProjection(
+          ThreadId.make(String(boot.sessionId)),
+        );
         const summary = yield* recover.recover;
-        expect(summary.terminalizedRuns).toBe(1);
+        expect(
+          summary.terminalizedRuns,
+          JSON.stringify({
+            recoveryIds,
+            runs: before.runs.map((run) => ({ status: run.status, ordinal: run.ordinal })),
+            sessions: before.providerSessions.map((session) => session.status),
+            summary,
+          }),
+        ).toBe(1);
         const receipt = yield* request(
           `/api/manager/receipt?sessionId=${boot.sessionId}&commandId=restart-start`,
         );

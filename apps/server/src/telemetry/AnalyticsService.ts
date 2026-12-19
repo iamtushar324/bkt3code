@@ -80,12 +80,17 @@ function retryDelayMs(failures: number, random: number): number {
 }
 
 const TelemetryEnvConfig = Config.all({
-  // T3-CUSTOM(expbkt3): no default key, and the fork's own PostHog env names. The fork must
-  // never send to the upstream maintainers' project, so telemetry stays off until a key is set.
-  ingestKey: Config.String("T3CODE_POSTHOG_KEY").pipe(Config.withDefault("")),
+  // T3-CUSTOM(expbkt3): no default key, so telemetry stays off until a key is set. The fork's
+  // PostHog env names win; upstream's T3CODE_TELEMETRY_* names are accepted as a fallback.
+  ingestKey: Config.String("T3CODE_POSTHOG_KEY").pipe(
+    Config.orElse(() => Config.String("T3CODE_TELEMETRY_KEY")),
+    Config.withDefault(""),
+  ),
   // T3-CUSTOM(expbkt3): the PostHog `instance` group every event belongs to.
   instance: Config.String("T3CODE_ANALYTICS_INSTANCE").pipe(Config.withDefault("unknown")),
+  // T3-CUSTOM(expbkt3): fork env name first, upstream's name as a fallback.
   ingestHost: Config.String("T3CODE_POSTHOG_HOST").pipe(
+    Config.orElse(() => Config.String("T3CODE_TELEMETRY_HOST")),
     Config.withDefault("https://ingest.t3.codes"),
   ),
   enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.option),

@@ -84,12 +84,15 @@ const baseDependencyLayer = (home: string, prefix: string) =>
     Layer.provideMerge(
       ServerSettings.layerTest({
         providerInstances: {
+          // Upstream reads only instances whose usage history the user allowed.
           [ProviderInstanceId.make("claudeAgent")]: {
             driver: ProviderDriverKind.make("claudeAgent"),
+            usageAccess: "allowed",
             config: { homePath: NodePath.join(home, "claude") },
           },
           [ProviderInstanceId.make("codex")]: {
             driver: ProviderDriverKind.make("codex"),
+            usageAccess: "allowed",
             config: { homePath: NodePath.join(home, "codex") },
           },
         },

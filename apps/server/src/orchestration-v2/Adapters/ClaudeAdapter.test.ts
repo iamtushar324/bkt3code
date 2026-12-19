@@ -2262,7 +2262,14 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
           ),
           { recursive: true },
         );
-        assert.deepStrictEqual((yield* opened()).env, {
+        // T3-CUSTOM(expbkt3): with an MCP session the fork passes its bearer (kept out of process
+        // arguments) and the presence URL beside it through the environment, by design.
+        const {
+          T3_MCP_BEARER_TOKEN: _bearer,
+          BK_T3_PRESENCE_URL: _presence,
+          ...chromeEnv
+        } = (yield* opened()).env ?? {};
+        assert.deepStrictEqual(chromeEnv, {
           PATH: "/usr/bin",
           CLAUDE_CODE_ENABLE_CFC: "1",
         });

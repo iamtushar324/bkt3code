@@ -195,8 +195,8 @@ it.effect(
               resolve: () => Effect.succeed(null),
             }),
             Layer.mock(PullRequestFilesViewed.PullRequestFilesViewedRepository)({}),
-            // Merge settings are read only by merge actions, which this test never runs.
-            Layer.mock(ServerSettings.ServerSettingsService)({}),
+            // Upstream's PullRequestService now reads and subscribes to settings on construction.
+            ServerSettings.ServerSettingsService.layerTest(),
             SourceControlRateLimit.layer,
             // Upstream's PullRequestService now draws its ids from SecureRandom.
             NodeCrypto.layerSecureRandom,
