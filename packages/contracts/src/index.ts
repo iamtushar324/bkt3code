@@ -1,4 +1,5 @@
 export * from "./baseSchemas.ts";
+export * from "./canonicalDigest.ts";
 export * from "./assistantCitations.ts";
 export * from "./composerContext.ts";
 export * from "./composerContextClipboard.ts";
@@ -50,6 +51,7 @@ export * from "./threadComments.ts";
 // T3-CUSTOM(expbkt3): Claude account profiles per thread.
 export * from "./claudeAccounts.ts";
 export * from "./managedPolicy.ts";
+export * from "./agentTools.ts";
 export * from "./git.ts";
 export * from "./vcs.ts";
 export * from "./sourceControl.ts";
@@ -96,6 +98,7 @@ export * from "./previewAutomation.ts";
 export * from "./previewCapture.ts";
 export * from "./usage.ts";
 export * from "./scheduledTask.ts";
+export * from "./homeWidget.ts";
 export * from "./milestones.ts";
 export * from "./workflow.ts";
 export * from "./worktreeMcp.ts";
@@ -212,3 +215,5 @@ export * from "./toolyardIntegration.ts";
 export * from "./secretReference.ts";
 export * from "./settingsSecretValue.ts";
 export * from "./clientRpcPermissions.ts";
+
+export * from "./readAloud.ts";

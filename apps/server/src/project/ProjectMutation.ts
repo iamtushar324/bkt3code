@@ -68,6 +68,12 @@ export const projectMutationOperation = Effect.fn("projectMutationOperation")(fu
         commandId: mutation.commandId,
         projectId: mutation.projectId,
         ...(mutation.force === undefined ? {} : { force: mutation.force }),
+        ...(mutation.expectedThreadIds === undefined
+          ? {}
+          : { expectedThreadIds: mutation.expectedThreadIds }),
+        ...(mutation.snapshotSequence === undefined
+          ? {}
+          : { snapshotSequence: mutation.snapshotSequence }),
       });
     // T3-CUSTOM(expbkt3): retain team membership and ownership mutations in V2.
     case "project.member.add":

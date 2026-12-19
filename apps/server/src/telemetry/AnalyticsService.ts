@@ -1,5 +1,6 @@
-// T3 ingest retains events and forwards to PostHog; UUIDs deduplicate retries there.
+// T3 ingest retains events and deduplicates retries by UUID.
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isCiEnvironment, isDoNotTrackSet } from "@t3tools/shared/otelEnvironment";
 import type { ClientOs } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -39,6 +40,8 @@ interface BufferedAnalyticsEvent {
   readonly event: string;
   readonly properties?: Readonly<Record<string, unknown>>;
   readonly capturedAt: string;
+  /** Sent under its own id, without the install id, so it links to nothing else. */
+  readonly anonymous?: true;
   /** T3-CUSTOM(expbkt3): an identified person's email; unset events use the install id. */
   readonly distinctId?: string;
 }
@@ -77,21 +80,46 @@ function retryDelayMs(failures: number, random: number): number {
 }
 
 const TelemetryEnvConfig = Config.all({
-  // T3-CUSTOM(expbkt3): no default key. The fork must never send to the upstream
-  // maintainers' PostHog project, so telemetry stays off until a key is set.
-  posthogKey: Config.String("T3CODE_POSTHOG_KEY").pipe(Config.withDefault("")),
+  // T3-CUSTOM(expbkt3): no default key, and the fork's own PostHog env names. The fork must
+  // never send to the upstream maintainers' project, so telemetry stays off until a key is set.
+  ingestKey: Config.String("T3CODE_POSTHOG_KEY").pipe(Config.withDefault("")),
   // T3-CUSTOM(expbkt3): the PostHog `instance` group every event belongs to.
   instance: Config.String("T3CODE_ANALYTICS_INSTANCE").pipe(Config.withDefault("unknown")),
-  posthogHost: Config.String("T3CODE_POSTHOG_HOST").pipe(
+  ingestHost: Config.String("T3CODE_POSTHOG_HOST").pipe(
     Config.withDefault("https://ingest.t3.codes"),
   ),
-  enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.withDefault(true)),
+  enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.option),
   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
     Config.withDefault(1_000),
   ),
   wslDistroName: Config.String("WSL_DISTRO_NAME").pipe(Config.option),
 });
+
+// Users name or import their own distros, so only well-known families are reported.
+const WSL_DISTRO_FAMILIES = [
+  ["ubuntu", "Ubuntu"],
+  ["debian", "Debian"],
+  ["kali", "Kali"],
+  ["opensuse", "openSUSE"],
+  ["suse", "SUSE"],
+  ["sles", "SUSE"],
+  ["oraclelinux", "OracleLinux"],
+  ["almalinux", "AlmaLinux"],
+  ["rockylinux", "RockyLinux"],
+  ["fedora", "Fedora"],
+  ["archlinux", "Arch"],
+  ["alpine", "Alpine"],
+  ["nixos", "NixOS"],
+  ["pengwin", "Pengwin"],
+  ["docker-desktop", "docker-desktop"],
+] as const;
+
+const wslDistroFamily = (distroName: string): string | undefined => {
+  const name = distroName.trim().toLowerCase();
+  if (name === "") return undefined;
+  return WSL_DISTRO_FAMILIES.find(([prefix]) => name.startsWith(prefix))?.[1] ?? "other";
+};
 
 // T3-CUSTOM(expbkt3): BEGIN — record options (TEC-1631).
 export interface AnalyticsRecordOptions {
@@ -101,6 +129,8 @@ export interface AnalyticsRecordOptions {
   readonly timestamp?: string;
   /** Stable id for de-duplication; the same id always maps to the same event uuid. */
   readonly insertId?: string;
+  /** Upstream: sent under its own id, without the install id or person, so it links to nothing. */
+  readonly anonymous?: boolean;
 }
 // T3-CUSTOM(expbkt3): END
 
@@ -149,18 +179,21 @@ export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
   const hostEnvironment = yield* HostProcess.Environment;
   const awaitingShellConsent = hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1";
+  const enabledByDefault = !isCiEnvironment(hostEnvironment);
+  const enabledAtStartup = Option.getOrElse(telemetryConfig.enabled, () => enabledByDefault);
   // A managed policy can switch analytics off over the environment, never on.
   const policyAllows =
     ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry") === undefined;
   // A cached PATH does not establish consent from the current login shell.
   const telemetryEnabled = Effect.suspend(() => {
-    if (!telemetryConfig.enabled || !policyAllows) return Effect.succeed(false);
+    if (!enabledAtStartup || !policyAllows || isDoNotTrackSet(hostEnvironment))
+      return Effect.succeed(false);
     if (!awaitingShellConsent) return Effect.succeed(true);
     if (hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1")
       return Effect.succeed(false);
     const preference = hostEnvironment.T3CODE_TELEMETRY_ENABLED;
     return Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(
-      Config.withDefault(true),
+      Config.withDefault(enabledByDefault),
       Effect.provideService(
         ConfigProvider.ConfigProvider,
         ConfigProvider.fromEnv({
@@ -192,12 +225,15 @@ export const make = Effect.gen(function* () {
   const hostArchitecture = yield* HostProcess.Architecture;
   // T3-CUSTOM(expbkt3): BEGIN — key-gated telemetry, identity and instance group.
   // Upstream's `telemetryEnabled` (consent and policy) still applies; this adds the key gate.
-  const telemetryKeyConfigured = telemetryConfig.posthogKey.trim() !== "";
+  const telemetryKeyConfigured = telemetryConfig.ingestKey.trim() !== "";
   const digest = yield* Digest.Digest;
   const userDirectory = yield* makeAnalyticsUserDirectory;
   const identifiedUsers = yield* Ref.make<ReadonlySet<string>>(new Set());
   const droppedKeysLogged = yield* Ref.make<ReadonlySet<string>>(new Set());
   // T3-CUSTOM(expbkt3): END
+  const wslDistro = Option.getOrUndefined(
+    Option.flatMapNullishOr(telemetryConfig.wslDistroName, wslDistroFamily),
+  );
 
   const enqueueBufferedEvent = (
     entry: Omit<BufferedAnalyticsEvent, "capturedAt">,
@@ -235,35 +271,42 @@ export const make = Effect.gen(function* () {
     if (!(yield* telemetryEnabled) || !telemetryKeyConfigured || !distinctId) return;
 
     const payload = {
-      api_key: telemetryConfig.posthogKey,
+      api_key: telemetryConfig.ingestKey,
       batch: events.map((event) => ({
         uuid: event.uuid,
         event: event.event,
-        distinct_id: event.distinctId ?? distinctId, // T3-CUSTOM(expbkt3): identified person.
-        properties: {
-          ...event.properties,
-          ...(installId === null ? {} : { installId }),
-          // T3-CUSTOM(expbkt3): only identified events build a person profile.
-          $process_person_profile: event.distinctId !== undefined,
-          $groups: { instance: telemetryConfig.instance },
-          instance: telemetryConfig.instance,
-          platform: hostPlatform,
-          wsl: Option.getOrUndefined(telemetryConfig.wslDistroName),
-          arch: hostArchitecture,
-          t3CodeVersion: packageJson.version,
-          telemetryChannel: ServerConfig.telemetryChannel,
-          clientType,
-          serverOs: serverOsFromNodePlatform(hostPlatform),
-          serverArch: hostArchitecture,
-          serverWslDistro: Option.getOrUndefined(telemetryConfig.wslDistroName),
-          serverAppVersion: packageJson.version,
-          serverMode: serverConfig.mode,
-        },
+        distinct_id: event.anonymous ? event.uuid : (event.distinctId ?? distinctId), // T3-CUSTOM(expbkt3): identified person.
+        properties: event.anonymous
+          ? {
+              ...event.properties,
+              $process_person_profile: false,
+              t3CodeVersion: packageJson.version,
+              telemetryChannel: ServerConfig.telemetryChannel,
+            }
+          : {
+              ...event.properties,
+              ...(installId === null ? {} : { installId }),
+              // T3-CUSTOM(expbkt3): only identified events build a person profile.
+              $process_person_profile: event.distinctId !== undefined,
+              $groups: { instance: telemetryConfig.instance },
+              instance: telemetryConfig.instance,
+              platform: hostPlatform,
+              wsl: wslDistro,
+              arch: hostArchitecture,
+              t3CodeVersion: packageJson.version,
+              telemetryChannel: ServerConfig.telemetryChannel,
+              clientType,
+              serverOs: serverOsFromNodePlatform(hostPlatform),
+              serverArch: hostArchitecture,
+              serverWslDistro: wslDistro,
+              serverAppVersion: packageJson.version,
+              serverMode: serverConfig.mode,
+            },
         timestamp: event.capturedAt,
       })),
     };
 
-    yield* HttpClientRequest.post(`${telemetryConfig.posthogHost}/batch/`).pipe(
+    yield* HttpClientRequest.post(`${telemetryConfig.ingestHost}/batch/`).pipe(
       HttpClientRequest.bodyJson(payload),
       Effect.flatMap(httpClient.execute),
       Effect.flatMap(HttpClientResponse.filterStatusOk),
@@ -271,9 +314,13 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  // An anonymous event goes out alone, or the ingest could link it to the other events by request.
   const takeBatch = Ref.modify(bufferRef, (current) => {
-    const nextBatch = current.slice(0, telemetryConfig.flushBatchSize);
-    return [nextBatch, current.slice(nextBatch.length)] as const;
+    const next = current.findIndex((event) => event.anonymous);
+    if (next === 0) return [current.slice(0, 1), current.slice(1)] as const;
+    const linked = current.slice(0, next === -1 ? current.length : next);
+    const batch = linked.slice(0, telemetryConfig.flushBatchSize);
+    return [batch, current.slice(batch.length)] as const;
   });
 
   // Back off even after dropping rejected batches so bad API keys cannot drain the queue in a tight loop.
@@ -414,8 +461,12 @@ export const make = Effect.gen(function* () {
       const { kept, dropped } = filterAnalyticsProperties(properties);
       yield* logDroppedKeys(event, dropped);
 
+      // T3-CUSTOM(expbkt3): an anonymous event never names a person.
+      const anonymous = options?.anonymous === true;
       const person =
-        options?.userId === undefined ? undefined : yield* userDirectory.resolve(options.userId);
+        options?.userId === undefined || anonymous
+          ? undefined
+          : yield* userDirectory.resolve(options.userId);
       if (person !== undefined && options?.userId !== undefined) {
         yield* identifyOnce(options.userId, person);
       }
@@ -434,6 +485,7 @@ export const make = Effect.gen(function* () {
             ...(options?.insertId === undefined ? {} : { $insert_id: options.insertId }),
           },
           ...(person === undefined ? {} : { distinctId: person.email }),
+          ...(anonymous ? { anonymous: true as const } : {}),
         },
         options?.timestamp,
       );
