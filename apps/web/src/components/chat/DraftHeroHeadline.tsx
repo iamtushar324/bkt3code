@@ -550,7 +550,9 @@ function DraftHeroProjectPicker({
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             const highlighted = combobox.getHighlightedKey();
             // T3-CUSTOM(expbkt3): a machine row's value is not a project key.
-            const group = highlighted ? projectPickerItemByValue.get(highlighted)?.group : undefined;
+            const group = highlighted
+              ? projectPickerItemByValue.get(highlighted)?.group
+              : undefined;
             if (group && canPinProjectGroup(group) && isProjectPinShortcut(event, keybindings)) {
               event.preventDefault();
               event.stopPropagation();

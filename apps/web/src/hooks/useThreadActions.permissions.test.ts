@@ -582,10 +582,7 @@ describe("thread action permissions", () => {
       { variant: "destructive" },
     );
     // T3-CUSTOM(expbkt3): worktree removal refreshes VCS status on the server, so no refreshStatus.
-    expect(state.requests.map((request) => request.action)).toEqual([
-      "delete",
-      "removeWorktree",
-    ]);
+    expect(state.requests.map((request) => request.action)).toEqual(["delete", "removeWorktree"]);
   });
 
   it("keeps an archived thread's worktree when another thread or project uses it", async () => {

@@ -1210,7 +1210,10 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           // T3-CUSTOM(expbkt3): per-thread source-control and sender identity.
           environment: {
             ...(input.executionOptions?.environment
-              ? mergeSourceControlEnvironment(options.environment, input.executionOptions.environment)
+              ? mergeSourceControlEnvironment(
+                  options.environment,
+                  input.executionOptions.environment,
+                )
               : options.environment),
             ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
           },

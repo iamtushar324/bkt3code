@@ -269,284 +269,288 @@ export const layer = HttpApiBuilder.group(
       },
     );
 
-    return handlers
-      // T3-CUSTOM(expbkt3): automation reads stay lightweight and commands retain access checks.
-      .handle(
-        "snapshot",
-        Effect.fn("environment.orchestration.snapshot")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          const actor = yield* currentActorUserId;
-          const snapshot = yield* forkSnapshots
-            .getCommandReadModel()
-            .pipe(
-              Effect.catch((cause) =>
-                failEnvironmentInternal("orchestration_snapshot_failed", cause),
-              ),
-            );
-          return actor === null ? snapshot : filterReadModel(snapshot, actor);
-        }),
-      )
-      .handle(
-        "dispatch",
-        Effect.fn("environment.orchestration.dispatch")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
-          const actor = yield* currentActorUserId;
-          yield* ProjectCloneTracker.rejectCommandsDuringClone(cloneTracker, args.payload).pipe(
-            Effect.catch((cause) =>
-              failEnvironmentInternal("orchestration_dispatch_failed", cause),
-            ),
-          );
-          const command = yield* normalizeDispatchCommand(args.payload).pipe(
-            Effect.catch(() => failEnvironmentInvalidRequest("invalid_command")),
-          );
-          const admin = actor === null ? false : yield* clerkDirectory.isOrgAdmin(actor);
-          const allowed = yield* checkCommandAccess(accessControl, actor, admin, command).pipe(
-            Effect.catch((cause) =>
-              failEnvironmentInternal("orchestration_dispatch_failed", cause),
-            ),
-          );
-          if (!allowed) return yield* failEnvironmentInvalidRequest("invalid_command");
-          return yield* forkDispatcher
-            .dispatch(command, { actorUserId: resolveDelegatedThreadOwner(command, actor) })
-            .pipe(
-              Effect.tapError(() => cleanupFailedUploadedAttachments(args.payload, command)),
-              Effect.tap(() =>
-                command.type === "project.delete"
-                  ? cloneTracker.discard(command.projectId)
-                  : Effect.void,
-              ),
+    return (
+      handlers
+        // T3-CUSTOM(expbkt3): automation reads stay lightweight and commands retain access checks.
+        .handle(
+          "snapshot",
+          Effect.fn("environment.orchestration.snapshot")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            const actor = yield* currentActorUserId;
+            const snapshot = yield* forkSnapshots
+              .getCommandReadModel()
+              .pipe(
+                Effect.catch((cause) =>
+                  failEnvironmentInternal("orchestration_snapshot_failed", cause),
+                ),
+              );
+            return actor === null ? snapshot : filterReadModel(snapshot, actor);
+          }),
+        )
+        .handle(
+          "dispatch",
+          Effect.fn("environment.orchestration.dispatch")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+            const actor = yield* currentActorUserId;
+            yield* ProjectCloneTracker.rejectCommandsDuringClone(cloneTracker, args.payload).pipe(
               Effect.catch((cause) =>
                 failEnvironmentInternal("orchestration_dispatch_failed", cause),
               ),
             );
-        }),
-      )
-      // T3-CUSTOM(expbkt3): preserve provider catalog, tags, and linked pull requests.
-      .handle(
-        "providers",
-        Effect.fn("environment.orchestration.providers")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          return yield* providerRegistry.getProviders;
-        }),
-      )
-      .handle(
-        "users",
-        Effect.fn("environment.orchestration.users")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          return {
-            users: yield* clerkDirectory.listOrgMembers().pipe(Effect.orElseSucceed(() => [])),
-          };
-        }),
-      )
-      .handle(
-        "pullRequestLinks",
-        Effect.fn("environment.orchestration.pullRequestLinks")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          const actor = yield* currentActorUserId;
-          const snapshot = yield* forkSnapshots
-            .getShellSnapshot()
-            .pipe(
+            const command = yield* normalizeDispatchCommand(args.payload).pipe(
+              Effect.catch(() => failEnvironmentInvalidRequest("invalid_command")),
+            );
+            const admin = actor === null ? false : yield* clerkDirectory.isOrgAdmin(actor);
+            const allowed = yield* checkCommandAccess(accessControl, actor, admin, command).pipe(
+              Effect.catch((cause) =>
+                failEnvironmentInternal("orchestration_dispatch_failed", cause),
+              ),
+            );
+            if (!allowed) return yield* failEnvironmentInvalidRequest("invalid_command");
+            return yield* forkDispatcher
+              .dispatch(command, { actorUserId: resolveDelegatedThreadOwner(command, actor) })
+              .pipe(
+                Effect.tapError(() => cleanupFailedUploadedAttachments(args.payload, command)),
+                Effect.tap(() =>
+                  command.type === "project.delete"
+                    ? cloneTracker.discard(command.projectId)
+                    : Effect.void,
+                ),
+                Effect.catch((cause) =>
+                  failEnvironmentInternal("orchestration_dispatch_failed", cause),
+                ),
+              );
+          }),
+        )
+        // T3-CUSTOM(expbkt3): preserve provider catalog, tags, and linked pull requests.
+        .handle(
+          "providers",
+          Effect.fn("environment.orchestration.providers")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            return yield* providerRegistry.getProviders;
+          }),
+        )
+        .handle(
+          "users",
+          Effect.fn("environment.orchestration.users")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            return {
+              users: yield* clerkDirectory.listOrgMembers().pipe(Effect.orElseSucceed(() => [])),
+            };
+          }),
+        )
+        .handle(
+          "pullRequestLinks",
+          Effect.fn("environment.orchestration.pullRequestLinks")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            const actor = yield* currentActorUserId;
+            const snapshot = yield* forkSnapshots
+              .getShellSnapshot()
+              .pipe(
+                Effect.catch((cause) =>
+                  failEnvironmentInternal("orchestration_snapshot_failed", cause),
+                ),
+              );
+            return yield* discoverPullRequestLinks({
+              snapshot: actor === null ? snapshot : filterShellSnapshot(snapshot, actor),
+              getStatus: vcsStatusBroadcaster.getStatus,
+            });
+          }),
+        )
+        .handle(
+          "shellSnapshot",
+          Effect.fn("environment.orchestration.shellSnapshot")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            return yield* answerShellSnapshot(args.query).pipe(
+              traceLocalHandlerWork,
               Effect.catch((cause) =>
                 failEnvironmentInternal("orchestration_snapshot_failed", cause),
               ),
             );
-          return yield* discoverPullRequestLinks({
-            snapshot: actor === null ? snapshot : filterShellSnapshot(snapshot, actor),
-            getStatus: vcsStatusBroadcaster.getStatus,
-          });
-        }),
-      )
-      .handle(
-        "shellSnapshot",
-        Effect.fn("environment.orchestration.shellSnapshot")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          return yield* answerShellSnapshot(args.query).pipe(
-            traceLocalHandlerWork,
-            Effect.catch((cause) =>
-              failEnvironmentInternal("orchestration_snapshot_failed", cause),
-            ),
-          );
-        }),
-      )
-      .handle(
-        "threadSnapshot",
-        Effect.fn("environment.orchestration.threadSnapshot")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          const body = yield* loadThreadSnapshot(
-            args.params.threadId,
-            "orchestration_thread_snapshot_failed",
-          ).pipe(
-            Effect.flatMap((snapshot) =>
-              encodeThreadSnapshotBody({
-                snapshotSequence: snapshot.snapshotSequence,
-                projection: snapshot.projection,
-              }).pipe(
-                // The same defect, and the same empty 500, as a failed response encoding.
-                Effect.catch((cause) =>
-                  Effect.die(new HttpApiSchemaError({ kind: "Body", cause })),
+          }),
+        )
+        .handle(
+          "threadSnapshot",
+          Effect.fn("environment.orchestration.threadSnapshot")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            const body = yield* loadThreadSnapshot(
+              args.params.threadId,
+              "orchestration_thread_snapshot_failed",
+            ).pipe(
+              Effect.flatMap((snapshot) =>
+                encodeThreadSnapshotBody({
+                  snapshotSequence: snapshot.snapshotSequence,
+                  projection: snapshot.projection,
+                }).pipe(
+                  // The same defect, and the same empty 500, as a failed response encoding.
+                  Effect.catch((cause) =>
+                    Effect.die(new HttpApiSchemaError({ kind: "Body", cause })),
+                  ),
                 ),
               ),
-            ),
-            traceLocalHandlerWork,
-          );
-          return HttpServerResponse.stream(body, { contentType: "application/json" });
-        }),
-      )
-      .handle(
-        "threadTranscript",
-        Effect.fn("environment.orchestration.threadTranscript")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          // T3-CUSTOM(expbkt3): transcript reads use the same access gate as snapshots.
-          yield* requireThreadAccess(args.params.threadId);
-          return yield* threadManagement.getThreadTranscript(args.params.threadId).pipe(
-            Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, environment),
-            traceLocalHandlerWork,
-            Effect.catch(
-              Effect.fnUntraced(function* (error) {
-                if (isThreadTranscriptTooLargeError(error)) {
-                  return yield* failEnvironmentInvalidRequest("thread_transcript_too_large");
-                }
-                if (isThreadNotFound(error)) {
-                  return yield* failEnvironmentNotFound("thread_not_found");
-                }
-                return yield* failEnvironmentInternal(
-                  "orchestration_thread_snapshot_failed",
-                  error,
-                );
-              }),
-            ),
-          );
-        }),
-      )
-      .handle(
-        "threadBoundedSnapshot",
-        Effect.fn("environment.orchestration.threadBoundedSnapshot")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          const deferWork = args.query.deferWork === "1";
-          const compactTurnItems = args.query.compactTurnItems === "1";
-          const dedupeBodies = args.query.dedupeBodies === "1";
-          const compactIds = args.query.compactIds === "1";
-          const compactItemBodies = args.query.compactItemBodies === "1";
-          const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
-          const snapshot = yield* loadThreadSnapshotWindow(
-            args.params.threadId,
-            undefined,
-            undefined,
-            deferWork ? (args.query.deferTurns === "1" ? "turn" : true) : false,
-            pruneOffWindowMessages,
-            args.query.historyGap === "1",
-          ).pipe(traceLocalHandlerWork);
-          const bounded = buildBoundedThreadProjection({
-            projection: snapshot.projection,
-            snapshotSequence: snapshot.snapshotSequence,
-            pruneOffWindowMessages,
-            detachedPrompt: snapshot.detachedPrompt,
-          });
-          const payload = {
-            snapshotSequence: snapshot.snapshotSequence,
-            ...boundedSnapshotResponseFields({
-              bounded,
-              compactTurnItems,
-              dedupeBodies,
-              compactIds,
-              compactItemBodies,
-            }),
-          };
-          const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
-            Effect.catch((cause) => Effect.die(new HttpApiSchemaError({ kind: "Body", cause }))),
-          );
-          const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(json));
-          const etag = `W/"tbs-${hash.slice(0, 32)}"`;
-          if (matchesIfNoneMatch(args.request.headers["if-none-match"], etag)) {
-            return HttpServerResponse.empty({
-              status: 304,
-              headers: {
-                etag,
-                "cache-control": "private, no-cache",
-                vary: "Accept-Encoding",
-              },
-            });
-          }
-          return HttpServerResponse.text(json, {
-            contentType: "application/json",
-            headers: {
-              etag,
-              "cache-control": "private, no-cache",
-            },
-          });
-        }),
-      )
-      .handle(
-        "threadHistoryPage",
-        Effect.fn("environment.orchestration.threadHistoryPage")(function* (args) {
-          yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          const decoded = Result.try(() => decodeThreadHistoryCursor(args.query.cursor));
-          if (Result.isFailure(decoded)) {
-            const cause = decoded.failure;
-            if (isInvalidThreadHistoryCursorError(cause))
-              return yield* failEnvironmentInvalidRequest("invalid_history_cursor");
-            return yield* failEnvironmentInternal("orchestration_thread_history_failed", cause);
-          }
-          // T3-CUSTOM(expbkt3): history reads use the same access gate as snapshots,
-          // on both the route thread and the cursor's source thread.
-          const cursorThreadId = ThreadId.make(decoded.success.st);
-          yield* requireThreadAccess(args.params.threadId);
-          if (cursorThreadId !== args.params.threadId) yield* requireThreadAccess(cursorThreadId);
-          const conversationOnly = args.query.view === "conversation";
-          const deferTurns =
-            !conversationOnly && args.query.deferWork === "1" && args.query.deferTurns === "1";
-          return yield* threadManagement
-            .getThreadHistoryPage(
-              args.params.threadId,
-              args.query.cursor,
-              args.query.throughEntryId,
-              conversationOnly,
-              args.query.view === "work"
-                ? "work"
-                : args.query.detach === "1"
-                  ? deferTurns
-                    ? "detached-turns"
-                    : "detached"
-                  : deferTurns
-                    ? "deferred-turns"
-                    : args.query.deferWork === "1"
-                      ? "deferred"
-                      : undefined,
-              args.query.throughStart === "1",
-            )
-            .pipe(
-              Effect.map((page) => {
-                const compacted =
-                  args.query.compactItemBodies === "1" ? compactHistoryPageForWire(page) : page;
-                const deduped =
-                  args.query.dedupeBodies === "1" ? dedupeHistoryPageBodies(compacted) : compacted;
-                return args.query.compactIds === "1"
-                  ? { ...deduped, idTable: true as const }
-                  : deduped;
-              }),
+              traceLocalHandlerWork,
+            );
+            return HttpServerResponse.stream(body, { contentType: "application/json" });
+          }),
+        )
+        .handle(
+          "threadTranscript",
+          Effect.fn("environment.orchestration.threadTranscript")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            // T3-CUSTOM(expbkt3): transcript reads use the same access gate as snapshots.
+            yield* requireThreadAccess(args.params.threadId);
+            return yield* threadManagement.getThreadTranscript(args.params.threadId).pipe(
+              Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, environment),
               traceLocalHandlerWork,
               Effect.catch(
-                Effect.fnUntraced(function* (cause) {
-                  if (isThreadNotFound(cause))
+                Effect.fnUntraced(function* (error) {
+                  if (isThreadTranscriptTooLargeError(error)) {
+                    return yield* failEnvironmentInvalidRequest("thread_transcript_too_large");
+                  }
+                  if (isThreadNotFound(error)) {
                     return yield* failEnvironmentNotFound("thread_not_found");
+                  }
                   return yield* failEnvironmentInternal(
-                    "orchestration_thread_history_failed",
-                    cause,
+                    "orchestration_thread_snapshot_failed",
+                    error,
                   );
                 }),
               ),
             );
-        }),
-      );
+          }),
+        )
+        .handle(
+          "threadBoundedSnapshot",
+          Effect.fn("environment.orchestration.threadBoundedSnapshot")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            const deferWork = args.query.deferWork === "1";
+            const compactTurnItems = args.query.compactTurnItems === "1";
+            const dedupeBodies = args.query.dedupeBodies === "1";
+            const compactIds = args.query.compactIds === "1";
+            const compactItemBodies = args.query.compactItemBodies === "1";
+            const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
+            const snapshot = yield* loadThreadSnapshotWindow(
+              args.params.threadId,
+              undefined,
+              undefined,
+              deferWork ? (args.query.deferTurns === "1" ? "turn" : true) : false,
+              pruneOffWindowMessages,
+              args.query.historyGap === "1",
+            ).pipe(traceLocalHandlerWork);
+            const bounded = buildBoundedThreadProjection({
+              projection: snapshot.projection,
+              snapshotSequence: snapshot.snapshotSequence,
+              pruneOffWindowMessages,
+              detachedPrompt: snapshot.detachedPrompt,
+            });
+            const payload = {
+              snapshotSequence: snapshot.snapshotSequence,
+              ...boundedSnapshotResponseFields({
+                bounded,
+                compactTurnItems,
+                dedupeBodies,
+                compactIds,
+                compactItemBodies,
+              }),
+            };
+            const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
+              Effect.catch((cause) => Effect.die(new HttpApiSchemaError({ kind: "Body", cause }))),
+            );
+            const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(json));
+            const etag = `W/"tbs-${hash.slice(0, 32)}"`;
+            if (matchesIfNoneMatch(args.request.headers["if-none-match"], etag)) {
+              return HttpServerResponse.empty({
+                status: 304,
+                headers: {
+                  etag,
+                  "cache-control": "private, no-cache",
+                  vary: "Accept-Encoding",
+                },
+              });
+            }
+            return HttpServerResponse.text(json, {
+              contentType: "application/json",
+              headers: {
+                etag,
+                "cache-control": "private, no-cache",
+              },
+            });
+          }),
+        )
+        .handle(
+          "threadHistoryPage",
+          Effect.fn("environment.orchestration.threadHistoryPage")(function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.identifier);
+            yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+            const decoded = Result.try(() => decodeThreadHistoryCursor(args.query.cursor));
+            if (Result.isFailure(decoded)) {
+              const cause = decoded.failure;
+              if (isInvalidThreadHistoryCursorError(cause))
+                return yield* failEnvironmentInvalidRequest("invalid_history_cursor");
+              return yield* failEnvironmentInternal("orchestration_thread_history_failed", cause);
+            }
+            // T3-CUSTOM(expbkt3): history reads use the same access gate as snapshots,
+            // on both the route thread and the cursor's source thread.
+            const cursorThreadId = ThreadId.make(decoded.success.st);
+            yield* requireThreadAccess(args.params.threadId);
+            if (cursorThreadId !== args.params.threadId) yield* requireThreadAccess(cursorThreadId);
+            const conversationOnly = args.query.view === "conversation";
+            const deferTurns =
+              !conversationOnly && args.query.deferWork === "1" && args.query.deferTurns === "1";
+            return yield* threadManagement
+              .getThreadHistoryPage(
+                args.params.threadId,
+                args.query.cursor,
+                args.query.throughEntryId,
+                conversationOnly,
+                args.query.view === "work"
+                  ? "work"
+                  : args.query.detach === "1"
+                    ? deferTurns
+                      ? "detached-turns"
+                      : "detached"
+                    : deferTurns
+                      ? "deferred-turns"
+                      : args.query.deferWork === "1"
+                        ? "deferred"
+                        : undefined,
+                args.query.throughStart === "1",
+              )
+              .pipe(
+                Effect.map((page) => {
+                  const compacted =
+                    args.query.compactItemBodies === "1" ? compactHistoryPageForWire(page) : page;
+                  const deduped =
+                    args.query.dedupeBodies === "1"
+                      ? dedupeHistoryPageBodies(compacted)
+                      : compacted;
+                  return args.query.compactIds === "1"
+                    ? { ...deduped, idTable: true as const }
+                    : deduped;
+                }),
+                traceLocalHandlerWork,
+                Effect.catch(
+                  Effect.fnUntraced(function* (cause) {
+                    if (isThreadNotFound(cause))
+                      return yield* failEnvironmentNotFound("thread_not_found");
+                    return yield* failEnvironmentInternal(
+                      "orchestration_thread_history_failed",
+                      cause,
+                    );
+                  }),
+                ),
+              );
+          }),
+        )
+    );
   }),
 );

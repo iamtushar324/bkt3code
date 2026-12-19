@@ -29,14 +29,7 @@ export {
   type ComposerTriggerKind,
 } from "@t3tools/shared/composerTrigger";
 // T3-CUSTOM(expbkt3): plan mode stays available ("plan" and "default").
-export type ComposerSlashCommand =
-  | "model"
-  | "plan"
-  | "default"
-  | "side"
-  | "btw"
-  | "clear"
-  | "fork";
+export type ComposerSlashCommand = "model" | "plan" | "default" | "side" | "btw" | "clear" | "fork";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export function isPathSuggestionCurrent(
