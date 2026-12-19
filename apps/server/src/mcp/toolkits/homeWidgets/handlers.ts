@@ -62,21 +62,18 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
       }),
     { linkedCallers },
   ),
-  t3_widget_list: McpToolAccess.reads(
-    () =>
-      // T3-CUSTOM(expbkt3): BEGIN only widgets of threads this caller can access.
-      Effect.gen(function* () {
-        const widgets = yield* HomeWidgets.HomeWidgetService;
-        const list = yield* widgets.list().pipe(Effect.mapError(toFailure));
-        return yield* filterVisibleHomeWidgets(list, yield* widgetAccess);
-      }),
-    // T3-CUSTOM(expbkt3): END
+  // T3-CUSTOM(expbkt3): BEGIN list and delete reach only widgets of threads the caller can access.
+  t3_widget_list: McpToolAccess.reads(() =>
+    Effect.gen(function* () {
+      const widgets = yield* HomeWidgets.HomeWidgetService;
+      const list = yield* widgets.list().pipe(Effect.mapError(toFailure));
+      return yield* filterVisibleHomeWidgets(list, yield* widgetAccess);
+    }),
   ),
   t3_widget_delete: McpToolAccess.writes(
     ({ id }) =>
       Effect.gen(function* () {
         const widgets = yield* HomeWidgets.HomeWidgetService;
-        // T3-CUSTOM(expbkt3): deleting a widget needs access to the thread that set it.
         yield* requireVisibleHomeWidget(widgets, id, yield* widgetAccess).pipe(
           Effect.mapError(toFailure),
         );
@@ -84,4 +81,5 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
       }),
     { linkedCallers },
   ),
+  // T3-CUSTOM(expbkt3): END
 });
