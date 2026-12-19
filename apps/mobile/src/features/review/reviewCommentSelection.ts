@@ -408,10 +408,11 @@ export function relocateDraftReviewComments(
     }
     const file = files.find((candidate) => candidate.path === record.filePath);
     const lines = file?.rows.filter((row): row is ReviewRenderableLineRow => row.kind === "line");
+    // T3-CUSTOM(expbkt3): BEGIN a comment without a resolved line range has nothing to relocate.
     const { startIndex, endIndex } = record;
-    // T3-CUSTOM(expbkt3): a comment without a resolved line range has nothing to relocate.
     if (startIndex === null || endIndex === null) return record;
     const relocated = lines && relocateReviewComment({ ...record, startIndex, endIndex }, lines);
+    // T3-CUSTOM(expbkt3): END
     if (!relocated) return record;
     moved.set(record.contextId, relocated);
     return relocated;

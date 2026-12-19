@@ -410,15 +410,16 @@ const debouncedPersistState = new Debouncer(
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
   ...(readPersistedState() ?? initialState),
+  // T3-CUSTOM(expbkt3): BEGIN visits must survive an immediate route change or reload.
   markThreadVisited: (threadId, visitedAt) => {
     set((state) => {
       const next = markThreadVisited(state, threadId, visitedAt);
       if (next !== state) pendingVisits.set(threadId, "visit");
       return next;
     });
-    // T3-CUSTOM(expbkt3): visit acknowledgements must survive an immediate route change or reload.
     if (pendingVisits.get(threadId) === "visit") debouncedPersistState.flush();
   },
+  // T3-CUSTOM(expbkt3): END
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
     set((state) => {
       const next = markThreadUnread(state, threadId, latestTurnCompletedAt);
