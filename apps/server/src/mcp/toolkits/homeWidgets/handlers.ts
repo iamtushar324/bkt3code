@@ -62,13 +62,15 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
       }),
     { linkedCallers },
   ),
-  t3_widget_list: McpToolAccess.reads(() =>
-    Effect.gen(function* () {
-      const widgets = yield* HomeWidgets.HomeWidgetService;
-      const list = yield* widgets.list().pipe(Effect.mapError(toFailure));
-      // T3-CUSTOM(expbkt3): only widgets of threads this caller can access.
-      return yield* filterVisibleHomeWidgets(list, yield* widgetAccess);
-    }),
+  t3_widget_list: McpToolAccess.reads(
+    () =>
+      // T3-CUSTOM(expbkt3): BEGIN only widgets of threads this caller can access.
+      Effect.gen(function* () {
+        const widgets = yield* HomeWidgets.HomeWidgetService;
+        const list = yield* widgets.list().pipe(Effect.mapError(toFailure));
+        return yield* filterVisibleHomeWidgets(list, yield* widgetAccess);
+      }),
+    // T3-CUSTOM(expbkt3): END
   ),
   t3_widget_delete: McpToolAccess.writes(
     ({ id }) =>
