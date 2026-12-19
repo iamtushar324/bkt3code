@@ -202,6 +202,9 @@ const serve = Effect.gen(function* () {
             issue: ({ threadId, providerInstanceId }) =>
               Effect.succeed({
                 config: {
+                  // T3-CUSTOM(expbkt3): fork MCP session fields.
+                  actorUserId: null,
+                  upstreamServers: [],
                   environmentId,
                   threadId,
                   providerSessionId: "provider-session",

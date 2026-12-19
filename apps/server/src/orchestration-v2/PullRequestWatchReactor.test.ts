@@ -15,6 +15,8 @@ import {
   PullRequestOperationError,
   SourceControlProviderKind,
   ThreadId,
+  // T3-CUSTOM(expbkt3): PR watch reads run per thread owner.
+  UserId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
@@ -27,6 +29,8 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+// T3-CUSTOM(expbkt3): PR watchers resolve the thread owner's source-control identity.
+import { SourceControlProfileService } from "../sourceControl/SourceControlProfileService.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
@@ -85,6 +89,10 @@ const layerTest = Layer.mergeAll(
   ProjectStore.layer.pipe(Layer.provide(layerDatabase)),
   ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
   layerProjectionReplayTest,
+  // T3-CUSTOM(expbkt3): PR watchers resolve the thread owner's source-control identity.
+  Layer.mock(SourceControlProfileService)({
+    resolveThreadExecutionContext: () => Effect.succeed(null),
+  }),
 ).pipe(Layer.provide(NodeCrypto.layer));
 
 const layerWatchSource = (
@@ -451,6 +459,106 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         threadId,
       });
       assert.isFalse(yield* watched);
+    }),
+  );
+
+  // T3-CUSTOM(expbkt3): each watch read runs with its thread owner's source-control
+  // credentials, so threads with different owners never share one read.
+  it.effect("reads a watched pull request once per thread owner", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projectId = ProjectId.make("pr-watch-owners-project");
+      yield* seedProject({
+        projectId,
+        title: "Watch owners",
+        workspaceRoot: "/workspace/watch-owners",
+        defaultModelSelection: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      });
+      const owners = [UserId.make("user-watch-owner-a"), UserId.make("user-watch-owner-b")];
+      const threadIds = owners.map((_, index) =>
+        ThreadId.make(`runtime-pull-request-watch-owner-${index}`),
+      );
+      for (const [index, owner] of owners.entries()) {
+        const threadId = threadIds[index]!;
+        yield* orchestrator.dispatch(
+          {
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(`create:${threadId}`),
+            threadId,
+            projectId,
+            title: "Watch owners",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          },
+          { actorUserId: owner },
+        );
+        const shell = yield* orchestrator.getThreadShell(threadId);
+        assert.equal(shell?.ownerUserId, owner);
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`watch:${threadId}`),
+          threadId,
+          host: "github.com",
+          repository: "pingdotgg/t3code",
+          number: 10,
+          watching: true,
+          link: { url: "https://github.com/pingdotgg/t3code/pull/10", source: "agent" },
+        });
+      }
+      const readOwners: Array<string | null> = [];
+      let reads = 0;
+      const reactor = yield* PullRequestWatchReactor.makeFromSource.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.mock(SourceControlProfileService)({
+              resolveThreadExecutionContext: (_threadId, ownerUserId) =>
+                Effect.sync(() => {
+                  readOwners.push(ownerUserId);
+                  return null;
+                }),
+            }),
+            layerWatchSource({
+              detail: () =>
+                Effect.sync(() => {
+                  reads += 1;
+                  return {
+                    ...watchedPullRequestDetail({
+                      projectId,
+                      number: 10,
+                      at: "2026-10-02T12:00:00.000Z",
+                    }),
+                    state: "open" as const,
+                    checks: [],
+                  };
+                }),
+            }),
+          ),
+        ),
+      );
+      yield* reactor.sweep;
+      assert.equal(reads, 2);
+      assert.deepEqual([...new Set(readOwners)].toSorted(), [...owners].toSorted());
+      // The suite shares one store: end these watches so later sweeps do not read them.
+      for (const threadId of threadIds) {
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`unwatch:${threadId}`),
+          threadId,
+          host: "github.com",
+          repository: "pingdotgg/t3code",
+          number: 10,
+          watching: false,
+          link: { url: "https://github.com/pingdotgg/t3code/pull/10", source: "agent" },
+        });
+      }
     }),
   );
 

@@ -31,7 +31,6 @@ import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
 // T3-CUSTOM(expbkt3): per-group notification mode, and this device's own override of it.
 import { usePhaseSidebarGroupingStore } from "../phaseSidebarGroupingStore";
-import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { environmentServerConfigsAtom } from "../state/server";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";

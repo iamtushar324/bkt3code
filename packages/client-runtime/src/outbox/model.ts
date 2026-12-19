@@ -1,5 +1,5 @@
 // T3-CUSTOM(expbkt3): durable client outbox shared by web, desktop, and mobile.
-import { withImplicitFastModeDefault } from "@t3tools/shared/model";
+import { normalizeQueuedCodexEffort, withImplicitFastModeDefault } from "@t3tools/shared/model";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import { isTransportConnectionErrorMessage } from "../errors/transport.ts";
@@ -251,19 +251,22 @@ export function resolveQueuedThreadSettings(
   thread: ThreadSettingsSnapshot,
   providers: ReadonlyArray<
     Pick<ServerProvider, "instanceId" | "showInteractionModeToggle"> & {
+      readonly driver?: ServerProvider["driver"];
       readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "capabilities">>;
     }
   > = [],
 ): ThreadSettingsSnapshot {
-  const modelSelection = withImplicitFastModeSelection(
-    message.modelSelection ?? thread.modelSelection,
-    providers,
-  );
-  const provider = providers.find(
-    (candidate) => candidate.instanceId === modelSelection.instanceId,
-  );
+  const selection = message.modelSelection ?? thread.modelSelection;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
   return {
-    modelSelection,
+    // Upstream #55144: a queued Codex turn keeps Persistent like other reasoning efforts.
+    modelSelection:
+      provider?.driver === "codex"
+        ? normalizeQueuedCodexEffort(
+            selection,
+            provider.models.find((model) => model.slug === selection.model)?.capabilities,
+          )
+        : withImplicitFastModeSelection(selection, providers),
     runtimeMode: message.runtimeMode ?? thread.runtimeMode,
     interactionMode:
       provider?.showInteractionModeToggle === false
@@ -476,9 +479,6 @@ export function resolveThreadOutboxFailureAction(input: {
   readonly error: unknown;
   readonly interrupted: boolean;
 }): ThreadOutboxFailureAction {
-  return input.stage === "settings-sync" ||
-    input.interrupted ||
-    shouldRetryThreadOutboxDelivery(input.error)
-    ? "retry"
-    : "fail";
+  // A rejected command ID is answered from its stored receipt, so only transport failures can heal.
+  return input.interrupted || shouldRetryThreadOutboxDelivery(input.error) ? "retry" : "fail";
 }

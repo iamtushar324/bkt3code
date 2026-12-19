@@ -153,6 +153,9 @@ const setUserTools = Effect.fn("setUserTools")(function* (
   tools: Partial<McpProviderSessionTools>,
 ) {
   yield* (yield* McpProviderSessions.McpProviderSessions).set({
+    // T3-CUSTOM(expbkt3): fork MCP session fields.
+    actorUserId: null,
+    upstreamServers: [],
     environmentId: EnvironmentId.make("environment-opencode-test"),
     threadId,
     providerSessionId: `mcp-${threadId}`,

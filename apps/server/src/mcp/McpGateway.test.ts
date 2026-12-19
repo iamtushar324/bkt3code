@@ -213,6 +213,9 @@ const threadB = ThreadId.make("thread-b");
 const claude = ProviderInstanceId.make("claudeAgent");
 
 const scopeOf = (threadId: ThreadId, providerSessionId: string): McpThreadInvocationScope => ({
+  // T3-CUSTOM(expbkt3): fork scope fields.
+  principal: "provider-session",
+  actorUserId: null,
   environmentId: EnvironmentId.make("environment:gateway-test"),
   requestNamespace: providerSessionId,
   thread: { threadId, providerSessionId, providerInstanceId: claude },

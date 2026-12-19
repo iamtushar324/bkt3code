@@ -23,15 +23,15 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2,
+  type ProviderAdapterEvent,
+  type ProviderAdapter,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
@@ -239,14 +239,14 @@ function fixture(
   const written: Array<OrchestrationV2DomainEvent> = [];
   /** Threads whose full recovery read ran, in order. */
   const recoveryReads: Array<ThreadId> = [];
-  const adapter: ProviderAdapterV2["Service"] = {
+  const adapter: ProviderAdapter["Service"] = {
     instanceId,
     driver: sessionDriver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
-        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
         const unused = () =>
           Effect.fail(
             new ProviderAdapterProtocolError({ driver: sessionDriver, detail: "unused" }),
@@ -262,7 +262,7 @@ function fixture(
             status: "ready" as const,
             cwd: "/tmp",
             model: "test",
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
             createdAt: epoch,
             updatedAt: epoch,
             lastError: null,

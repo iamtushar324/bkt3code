@@ -2580,6 +2580,9 @@
     ["actual"],
     "）。この接続を削除して、もう一度追加してください。"
   ],
+  "f381359cb274d3d7": "This environment requires a signed-in user. Sign in and try again.",
+  "982ce7379a5d15ee": "This environment did not accept your identity. It may belong to a different workspace, or your account may not be a member of it.",
+  "c6281c916b629199": "Your account is blocked on this environment.",
   "6a7eefcdebd51956": "環境の資格情報が無効です。",
   "0a923bdf389555ac": "環境の資格情報に必要なアクセス権がありません。",
   "b554ce38015db36b": "環境が認証リクエストを拒否しました。",
@@ -2606,6 +2609,7 @@
   "fc6c336587b4276a": "ホストでの承認を待っています",
   "ad23f0f364e5ddc1": ["接続に失敗しました。再接続しています... 理由: ", ["error"]],
   "41fc7348cf720a15": "再接続しています...",
+  "5a31ef594b1803ee": "Connected · slow to respond",
   "3f7a4f552eb9ee75": "接続済み",
   "3cfa4620b84de811": "サポートされていないクライアントです",
   "783fe8721ae775b4": ["接続に失敗しました。理由: ", ["error"]],
@@ -5804,6 +5808,7 @@
   "55f0ea2207e185b2": "タコ",
   "cef63eba7dc7839b": "芽",
   "cac09e9841b2fb51": "プランのプレビューを利用できません。",
+  "ef2f3cd95f739947": "Implement plan",
   "16a8f79402aa42c5": "ChatGPT のサインインを完了できませんでした",
   "c1301f048c3acc87": "対象の環境はこのデバイスでは利用できません。",
   "6e4e458bf87aab2f": "プロバイダーに戻って、もう一度お試しください。",
@@ -6120,7 +6125,6 @@
   "6da640c1bb806b85": "最上位のみ",
   "c9b52596d9e065c0": "スキップ",
   "3156e97be5954f86": "現在のワークツリー",
-  "cd3933c4d1740135": "ワークツリー",
   "beb2286a4d9c291d": "ローカルのチェックアウト",
   "b1c1e5a7e24221a9": ["前のワークツリー (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "前のワークツリー",
@@ -7379,6 +7383,8 @@
   "1764defd1d3b1deb": "デバイス",
   "c3117cc485d775d5": "iOS シミュレーターまたは Android エミュレーターを表示します。",
   "e00d3a5841d2ccdc": "このスレッドの作業を続けたまま、別の質問をします。",
+  "5be731c3c72b92c6": "Plan review",
+  "9fee73fef652b246": "Comments",
   "39727ba5f67a4a40": [["label"], " のスレッド"],
   "f95dc5670367329e": "承認が必要",
   "89d8a5ccb300286d": "入力が必要",
@@ -8287,6 +8293,9 @@
   "45811c243d5d7bf8": ["VCS の ref を保存できませんでした: ", ["cause"]],
   "4ef02a5c2b548f20": ["VCS の ref を削除できませんでした: ", ["cause"]],
   "ceadee7225c4cd7f": ["VCS の ref をクリアできませんでした: ", ["cause"]],
+  "ea7501a2aae98161": ["Could not load outbox: ", ["cause"]],
+  "34990fbb5efd7744": ["Could not save outbox: ", ["cause"]],
+  "81ec289fb61c2593": ["Could not remove outbox: ", ["cause"]],
   "6860d64b09c85f0d": ["環境をクリアできませんでした: ", ["cause"]],
   "6c720aad1f79ecb0": "このブラウザーのコンテキストでは IndexedDB を利用できません。",
   "87e220f3f4ac1c6a": "不明な IndexedDB エラー",
@@ -9763,7 +9772,6 @@
   "0cd7bc65f49511c7": "プランをワークスペースに保存しました",
   "63dd1b5421a581ed": "プランを保存できませんでした",
   "a5f71ece2dcb7510": "保存中にエラーが発生しました。",
-  "aa777039f667dfd0": "プラン",
   "edc383735f7efaa6": "プランの操作",
   "b873028b281c2720": "コピーしました!",
   "493f112918702671": "クリップボードにコピー",
@@ -10014,6 +10022,8 @@
       "v": "v"
     }
   ],
+  "e913b959861a4586": "Clipboard API is unavailable while copying session context.",
+  "d36512b4d9e4a6bb": "Failed to copy session context to the clipboard.",
   "6cfcdea92cfd773f": "バージョン管理",
   "913eaa8bec3d6292": "ブロックを持ち上げるには Space または Enter を押します。矢印キーで移動し、Space または Enter で置き、Escape でキャンセルします。",
   "aef65e1ba59f67a4": [["item"], " を持ち上げました。"],
@@ -10668,6 +10678,7 @@
   "4d7b4ca0905606d4": [["kind"], "、", ["label"], "、", ["title"]],
   "f8fb53241aca51c6": [["kind"], "、", ["label"]],
   "3bc2316a45168232": ["プレビューの注釈、", ["label"]],
+  "4cb73f6916c185e5": ["by ", ["author"]],
   "cebc83d08a9ca1ac": "出力は利用できなくなりました。",
   "9a96cfddf03ad9f6": "ツール出力の画像",
   "518ab3d00c796a64": "検索結果",
@@ -10990,6 +11001,8 @@
   "e6df81b10404ce9e": "現在送信できません。現在の操作を完了してから送信してください。",
   "02da35530eecabd3": "前のメッセージをまだ送信中です。",
   "3c5a55eb59f37122": "送信が完了するか失敗したら、もう一度送信してください。",
+  "e2017011b1b7addd": "Message could not be saved",
+  "f16616eceee5b42f": "Your draft is still available. Try again.",
   "5646c41fc4410bc4": "未接続: メッセージは送信されませんでした",
   "9bdfe3b2dfeb36f3": "環境に再接続しています。接続されたらもう一度お試しください。",
   "13e193600720c760": "サイドチャットが開始されていません",
@@ -13056,9 +13069,15 @@
   "3e42814d5a07cf27": "リンク",
   "2fa87a620c5db1e0": "プルリクエストをリンク",
   "d623762e04508b76": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " が ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " へのマージを希望しています"
   ],
   "0c29d9cc83d6b7a4": "メンテナーのアクセス設定を保存できませんでした",
@@ -14240,118 +14259,28 @@
   "30440f98e929440a": "スタックをリベース",
   "13718a03e3144142": "マージするすべてのレイヤーがオープンで、レビューの準備完了である必要があります。",
   "012c67c7f1a99e33": "スタックを自動マージ",
-  "e4dad86ea624d39c": "This environment requires a signed-in user. Sign in and try again.",
-  "64b8912951cf35ee": "This environment did not accept your identity. It may belong to a different workspace, or your account may not be a member of it.",
-  "610c4043a12d3e60": "Your account is blocked on this environment.",
-  "d20f7013c036cc32": "Connected · slow to respond",
-  "bc690793b36437ba": "Implement plan",
-  "558ee6a411fcebbe": "Implement {title}",
   "3cb02878ace66f0f": "Restart from the update button when you are at a good stopping point.",
-  "a3231201ef3a0587": "Could not load outbox: {cause}",
-  "d4d460e8b448b942": "Could not save outbox: {cause}",
-  "08e81c762c5516d2": "Could not remove outbox: {cause}",
-  "fb9dfbbca2eaf15a": "Add feedback to refine the plan, or leave this blank to implement it",
-  "53628149fa258575": "Mode",
-  "67733c48eaaec73a": "Plan",
-  "7f041c297a7878cb": "Plan mode. Click to return to normal build mode",
-  "9420c5a7f6e939b6": "Default mode. Click to enter plan mode",
   "07d225dd405d3055": "Plan ready",
-  "162e521d81dd8a12": "Sending...",
-  "d34d1aca68847c45": "Refine",
-  "6d61922c1ec4f538": "Implement",
-  "48b34251c2e4b853": "Implementation actions",
-  "872ef8bcb3ed2fe4": "Implement in a new thread",
-  "49be351fddeab442": "Switch this thread into plan mode",
-  "c75b35c35859e768": "Switch this thread back to normal build mode",
-  "7927132017f86e3b": "Remove {environment} from this device?\nThis forgets its pairing, credentials, cached threads, and any unsent messages here. Switch it off instead to keep it saved.",
-  "29d1e8f1c74b8758": "Chat: Scroll Up One Page",
-  "eb7583c282e7891d": "Chat: Scroll Down One Page",
-  "f18decd314d74d04": "Chat: Jump to Latest Message",
-  "52dae7bc1dfd1961": "Users",
-  "73c5a7ce2e212223": "Project Access",
-  "53d85e7f8d06137b": "Claude Account Access",
-  "7a7ac7fc4ff029c7": "BK Add-ons",
-  "0f60e9f6f56050dc": "Legacy",
-  "7c2b5d53c26e3c06": "Build/Plan, /plan, /default, and Shift+Tab are on by default. Off uses build mode.",
-  "1ef0ccbe5aa656ac": "Plan mode",
-  "77a9a3bbec28d8af": "build plan composer old",
-  "438e23863e7dd8c6": "Manage GitHub profiles",
-  "11c5c1735377ddd8": "Remote conversion failed",
-  "bcfe0f25cc9ac428": "The origin remote was not changed.",
-  "a4fd829992012dce": "GitHub remote converted to HTTPS",
-  "638a41afa5321655": "Convert origin to HTTPS",
-  "3db1c145d6a6690a": "Commit as @{login}",
-  "e9b50f3cf94640f2": "Plan review",
-  "6f938d5cbd13aeab": "Comments",
   "ea5976dc1ecb3c30": "Async",
   "11420837f7e77b92": "Agent can continue while you decide.",
-  "a13115f335aa7782": "Message could not be saved",
-  "8fc58751ff81f7bf": "Your draft is still available. Try again.",
-  "110c557ac5fce922": "{label} is slow to respond",
-  "2e5ea611691a8da1": "Still connected. Updates can arrive late.",
   "07a71ac9d4d3027a": "Pair a BK desktop app (device-bound)",
   "89b2590f62a3c550": "Valid for 2 hours instead of 5 minutes, and only the app that redeems it can use the session it creates. Other clients cannot redeem this link.",
-  "0827301b6e9cc6d0": "Starting mode",
-  "006f2c2416a56768": "Preview browser",
-  "9a91759f516057bc": "Toolyard",
-  "63972390c725d8e5": "Session callbacks",
-  "b18666e26fe9bae1": "Default group for new sessions",
-  "ec23f96ef110f40a": "Connect phone to local server",
-  "a1ff0b515eebe994": "Plan submission tool",
-  "e6e32d425bb5b942": "Native plan review",
-  "28dd3094984953bc": "Open a ready plan automatically",
-  "1455e3366a6078a5": "Agent views in chat",
-  "0b3608686be215c0": "Smart git button",
-  "eb62d5fe8ec97cfa": "Chat comments",
-  "1fee657074c98d9e": "Native pull request view",
-  "e681641adee733db": "Open links in the integrated browser",
-  "6099f0041022b639": "Ask before live artifacts run tools",
-  "abb301023f985444": "Session status summary",
-  "9af722d2da73a918": "{count, plural, one {{count} unread session} other {{count} unread sessions}}",
-  "07d00842ec081ed0": "{count, plural, one {{count} session running} other {{count} sessions running}}",
-  "b513708a11c708f1": "{count, plural, one {{count} unsettled session waiting on you} other {{count} unsettled sessions waiting on you}}",
-  "5770f3b632cbd556": "Connection interrupted. Syncing…",
-  "2590345b9b0af0e5": "{label} is slow to respond. Still connected.",
-  "ce20548c777c3816": "The backend didn't respond.",
   "d44260744c0e3abc": "Unread: finished since you last opened them",
   "33e30ea168ed958c": "Running: an agent is working",
   "b251f281ee641240": "Unsettled: idle and waiting on you",
-  "8c9da7ff46f4c69b": [
+  "0b67771b945e6003": [
     "Connecting ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "310d55310c67e44a": [
+  "16dd7e5c282e6457": [
     "Couldn't connect ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     }
-  ],
-  "5cb3a38d7ea42a58": "Clipboard API is unavailable while copying session context.",
-  "f8acfed8de5f5736": "Failed to copy session context to the clipboard.",
-  "3c95d73a740ec7a3": "Clipboard API is unavailable while copying project path.",
-  "b417a66d6d05d62f": "Failed to copy project path to the clipboard.",
-  "b78b4f482a61faf9": "Clipboard API is unavailable while copying personal T3 MCP token.",
-  "64c61026e6cafaa5": "Failed to copy personal T3 MCP token to the clipboard.",
-  "9eb9c409bc7dde17": "Clipboard API is unavailable while copying personal T3 MCP configuration.",
-  "1ad573fdbe44b72d": "Failed to copy personal T3 MCP configuration to the clipboard.",
-  "61f944e7fa70a582": "Clipboard API is unavailable while copying Toolyard identifier.",
-  "fa20f39a6dfa2761": "Failed to copy Toolyard identifier to the clipboard.",
-  "8ecfdf8b9b780af8": "Widen",
-  "32ff0d583290b660": "Narrow",
-  "bae2ec2de83b8e19": "Full screen",
-  "11b95160ab487b46": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": shown in side panel"
   ],
   "9bd31b8911a11607": "Bring back",
   "4aafe1baf113088a": "スタックをマージ",
@@ -14633,7 +14562,14 @@
   "90084d8fffa782d8": "あなたがリンク",
   "d7ed527e069220cf": "このスレッドから作成",
   "8f6d43742110dd63": "エージェントがリンク",
-  "a3d03da7c8b9912e": [{ "i": 1, "v": "v" }, " ", "にリンク"],
+  "a3d03da7c8b9912e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "にリンク"
+  ],
   "3b86a20ad2f01d95": "スタックで検出",
   "edd5611a96a67013": "除外済み",
   "3d6039f3e56f6448": "ホストの状態を待っています",
@@ -14665,8 +14601,24 @@
   "4b45e056cfaefaf6": "スレッドから除外",
   "5f029a6440de2840": "リンクされた項目を利用できません",
   "f4c3f09d10b451b3": "スレッドの環境を利用できません。",
-  "d2645d42c8609ac7": [["count", "plural", { "other": [["count"], " 件リンク済み"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], " 件オープン"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件リンク済み"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件オープン"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "監視中: チェックの完了、コメントの追加、ブランチの競合が発生するとエージェントが起動します",
   "15a560968264b0ed": "開く",
   "a4e0e1e0bad3dcd8": "リンクされたプルリクエストはありません",
@@ -15006,6 +14958,8 @@
   "357990deea2bcf58": "エージェントのプロバイダー",
   "615119bd425385a3": "シークレット以外のルーティングを構成します。ヘッダーは書き込み専用です。",
   "ab5a2a5731282a75": "無効にする",
+  "923787baeffc90c7": "Clipboard API is unavailable while copying project path.",
+  "63dfeb1b570901f0": "Failed to copy project path to the clipboard.",
   "6a2ffa44596f88ca": "個人",
   "ec1861cb511607a6": "ChatGPT アカウントを追加",
   "2586a4f199e1b2ab": "各アカウントには専用の Codex インスタンスとサインインがあります。サインインページで別のアカウントを選択してください。",
@@ -15320,7 +15274,15 @@
   "e05df18a60c4310e": "共有ポリシー",
   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
   "4105164e21ea3baf": "ホストの電源モニター",
@@ -15853,9 +15815,10 @@
   "1ef62094cb3f667b": "バックエンドをオフにできませんでした",
   "5323bc0a3c5da090": "バックエンドを削除できませんでした。",
   "530b136a993dd25b": "バックエンドを削除できませんでした",
-  "8ddea165459c1f2a": [
+  "13e9846313062463": [
+    "Remove ",
     ["environment"],
-    " をこのデバイスから削除しますか？\nここに保存されているペアリング、資格情報、キャッシュされたスレッドが削除されます。保存したままにするには、代わりにオフにしてください。"
+    " from this device?\nThis forgets its pairing, credentials, cached threads, and any unsent messages here. Switch it off instead to keep it saved."
   ],
   "9601411b66e0e2a4": "他のすべてのクライアントを取り消しますか？",
   "f9c7065f2fcf5c40": "ネットワークアクセスを有効にする",
@@ -16543,6 +16506,10 @@
     ]
   ],
   "fef2638aa5e797f4": "エラー全体を表示",
+  "6bab0ec45f7812bc": "Clipboard API is unavailable while copying personal T3 MCP token.",
+  "43c8de0a38c824c2": "Failed to copy personal T3 MCP token to the clipboard.",
+  "edf14a8431187e5f": "Clipboard API is unavailable while copying personal T3 MCP configuration.",
+  "3f8b51691020d033": "Failed to copy personal T3 MCP configuration to the clipboard.",
   "66900542779613c5": ["「", ["font"], "」は等幅フォントではありません"],
   "dda62607690bac8e": "コードとターミナルには固定幅フォントが必要なため、現在のフォントを維持しました。",
   "6a328224de0502b9": "デフォルト",
@@ -16709,6 +16676,9 @@
   "7becdc6f3255bcdb": "サイドバー: 切り替え",
   "a18ad75272919742": "最近のスレッド: 次へ",
   "ce5ca2a15e248983": "最近のスレッド: 前へ",
+  "60275112c35ea5cb": "Chat: Scroll Up One Page",
+  "8617ec1fc1369fb7": "Chat: Scroll Down One Page",
+  "f3dfb6184bf4ff6b": "Chat: Jump to Latest Message",
   "1f7a97cb2d7aeefd": "ナビゲーション: 戻る",
   "c772c85d5f2f8eea": "ナビゲーション: 進む",
   "4cedf35251137750": "ターミナル: 切り替え",
@@ -20016,6 +19986,8 @@
   "21e94917129d1ec8": "追加済み",
   "3b7f35692d960ae2": "非対応",
   "954a6cf2ca4a8afd": "追加",
+  "faa3ef27e6e7ccde": "Clipboard API is unavailable while copying Toolyard identifier.",
+  "a1b57d7a7ccbed45": "Failed to copy Toolyard identifier to the clipboard.",
   "885c3f0f158e54e3": "システムの等幅フォント",
   "fcb3d30a4941a9ff": "インターフェイスのフォントをデフォルトにリセット",
   "cd06083d34011f56": "コードブロックとターミナル以外のすべて。",
@@ -20413,6 +20385,10 @@
   "bc8eac5a8919c85d": "メンテナンス",
   "65be55ab7a5695a0": "試験的機能",
   "b9048fe222bb7936": "情報",
+  "2664385eb6bbe7ed": "Users",
+  "bd83badaf9e20294": "Project Access",
+  "93d381a92be3bda3": "Claude Account Access",
+  "375088e0216cb2a1": "BK Add-ons",
   "c9fdb65e43b1029c": "音声",
   "b9bb3d505fb6423f": "ソース管理と Issue",
   "b5833e5aa46f8faa": "共有とアクセス",
@@ -20435,6 +20411,7 @@
   "467875da50db85b7": "新しいスレッド プロジェクト プロバイダー 推論レベル new thread reasoning effort",
   "7faaa0f1c83fec5b": "フォールバック エージェント プロバイダー 使用量切れ 新しいスレッド fallback",
   "6d8e3d01a4c7a48f": "新しいスレッド デフォルト 実行モード 要承認 承認 編集を自動承認 フルアクセス supervised auto accept full access",
+  "e51625dea61175a6": "Starting mode",
   "07b88f0e514ec75b": "配色",
   "814fc53dfb629524": "外観 ライト ダーク システム モード appearance light dark",
   "8892e553d5365d77": "テーマ",
@@ -20545,6 +20522,8 @@
   "4a235d1b7925d25e": "OTel OTLP テレメトリー エクスポート エンドポイント ログ トレース メトリクス Grafana",
   "ed563ada609c0b4a": "ログ トレース プロセス リソース履歴 失敗 スパン CPU メモリ diagnostics",
   "6d39b0ef101b8992": "報告 不具合 問題 t3 チーム 送信 フィードバック エージェント ツール 自動 依頼したとき",
+  "d2fc7f216d9cea79": "Plan mode",
+  "ae9cf093751245e6": "build plan composer old",
   "5201b8c26ff58c79": "キーボードショートカット ホットキー コマンド キーバインド JSON keybindings",
   "fd99201d73f2bd1d": "ウィンドウ キャプチャ スクリーンショット window capture",
   "e3a45cb8f4591ace": "アプリのテキストを含める",
@@ -20563,6 +20542,7 @@
   "d0a704131bf21945": "ツール tools mcp サーバー 追加 編集 削除 サインイン サインアウト oauth ゲートウェイ コネクタ トークン 取り消し",
   "152ac21fae301582": "インポート 取り込み mcp サーバー claude codex grok cursor kiro antigravity 設定",
   "9218dce2812c9f0d": "許可 無効 有効 開く 操作 プレビュー ツール セッション プロジェクト 上書き preview",
+  "080216bcb7953282": "Preview browser",
   "81aca3de1b2118ca": "デバイス ホスト SSH リモート Mac mini ID キー 接続 EAS Expo クラウド simlock プール ゲートウェイ ローカル シミュレーター device hosts",
   "13af20be1cca2a7e": "エージェントによるデバイスの使用",
   "6acc981c55b72099": "許可 シミュレーター エミュレーター iOS Android 操作 ツール セッション simulator",
@@ -20615,6 +20595,19 @@
   "c9830652a255727f": "接続 サーバー バックエンド ローカル リモート アクセス 管理者 権限 スコープ ペアリングリンク QR コード 認可済みクライアント セッション 取り消し エンドポイント connections",
   "7a08bf5ecf7df3eb": "リンク ピア 別のマシン VPS エージェント そこで作業 引き継ぎ ペアリングコード link machine",
   "e20f0878193be8ee": "追加 ペアリング バックエンド ホスト コード SSH 構成 エージェント トンネル 保存済み T3 Connect add pair",
+  "dcbdebc1aa3ab565": "Toolyard",
+  "2b51ffdb1d4e920b": "Session callbacks",
+  "547f5737ec192c1a": "Default group for new sessions",
+  "198999ffd310e844": "Connect phone to local server",
+  "1a6b4ebb78a09b30": "Plan submission tool",
+  "5764269ec6a93bfc": "Native plan review",
+  "defbb74df356c59e": "Open a ready plan automatically",
+  "2d0a4c713048eb30": "Agent views in chat",
+  "1d4720daceabede9": "Smart git button",
+  "20287c117601d37e": "Chat comments",
+  "2ffe293e7fa9122e": "Native pull request view",
+  "a12c08d1a7bee2cf": "Open links in the integrated browser",
+  "533bfd76d66d4252": "Ask before live artifacts run tools",
   "4bfcc5874edbfbc4": "負荷分散",
   "71d313d6073a3f20": "自動 マシン 環境 リソース CPU メモリ 容量 優先 重み 共有 プロジェクト automatic machine",
   "27c0cd860622936f": "プルリクエストの共有",
@@ -22001,6 +21994,13 @@
   "eeb1387135b7fac1": "ブートストラップ後、認証済みセッションの待機がタイムアウトしました。",
   "aee0d3fc14ca731a": "続行するにはペアリングトークンを入力してください。",
   "819c3ca502415a0b": "ローカル環境は無効になっています。",
+  "19600a099d4ce545": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": shown in side panel"
+  ],
   "79183ccad52902e4": "ターミナルの入力",
   "44d5235a44eca3e1": "ターミナルのスクロールバック",
   "b10c32722fb81062": ["スライド ", ["number"]],
@@ -22665,10 +22665,22 @@
   "99787fcc8906b220": "絵文字",
   "9f218771174cc38d": "モノグラム",
   "d181b3bad4079daa": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックを作成しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックを作成しました"]
+      }
+    ]
   ],
   "e7c9da1231bedb7a": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックの作成を試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックの作成を試みました"]
+      }
+    ]
   ],
   "99d5c1ebf7b55fa5": [
     [
@@ -22685,10 +22697,22 @@
     ]
   ],
   "7691b8f075264bbf": [
-    ["count", "plural", { "other": ["T3 ツールを ", ["count"], " 回検索しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールを ", ["count"], " 回検索しました"]
+      }
+    ]
   ],
   "8da6d26f2524bdc3": [
-    ["count", "plural", { "other": ["T3 ツールの検索を ", ["count"], " 回試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールの検索を ", ["count"], " 回試みました"]
+      }
+    ]
   ],
   "0bbbf11cb77ddc50": [
     [
@@ -22763,8 +22787,22 @@
   "a0a40e4f3b7652dd": [["label"], "の項目"],
   "6bfbb7478e35f0f6": "辞書",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" (", { "i": 3, "v": "v" }, " 経由)"] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " (",
+        {
+          "i": 3,
+          "v": "v"
+        },
+        " 経由)"
+      ]
+    }
   ],
   "1d39176684bf17b3": "スキルの指示を挿入できませんでした。読み取り可能な完全なローカルスキルファイルを選択してください。",
   "c626556267b04869": "音声入力は送信されませんでした。元の下書きのキーを安全に保存するか削除してから、もう一度送信してください。",
@@ -22787,11 +22825,21 @@
     " オーナーの設定に従います。"
   ],
   "a21254b9f28477f8": [["repository"], " の ", ["label"], " アカウント"],
-  "ee6b90e6f14ca6b5": ["デフォルト（", { "t": "RedactedLogin", "i": 1 }, "）"],
+  "ee6b90e6f14ca6b5": [
+    "デフォルト（",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    "）"
+  ],
   "affaa9baf4210546": "デフォルト",
   "9074ac3bf0bf490a": [
     "このログインはサインインしていないため、",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " はデフォルトのアカウントを使用します。"
   ],
   "4e1b110c75783939": "上書きを解除",

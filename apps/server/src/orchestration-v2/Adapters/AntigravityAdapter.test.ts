@@ -1384,6 +1384,9 @@ describe("AntigravityAdapter html_render pages", () => {
       const instanceId = ProviderInstanceId.make("antigravity-html-render-test");
       const threadId = ThreadId.make("thread-antigravity-html-render");
       yield* mcpSessions.set({
+        // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("env-antigravity-html-render"),
         threadId,
         providerSessionId: ProviderSessionId.make("provider-session-antigravity-html-render"),

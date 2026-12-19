@@ -9,6 +9,9 @@ describe("acpMcpContext", () => {
     const endpoint = "http://127.0.0.1:3773/mcp";
     const context = acpMcpContext(
       {
+        // T3-CUSTOM(expbkt3): fork MCP session fields.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("environment"),
         threadId: ThreadId.make("thread"),
         providerSessionId: "session",

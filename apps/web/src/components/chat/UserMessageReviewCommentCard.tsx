@@ -1,5 +1,5 @@
 import { use } from "react";
-import { useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { FileDiff } from "@pierre/diffs/react";
 import {
   isUserAuthoredReviewComment,
@@ -24,8 +24,56 @@ import {
   type ReviewCommentContext,
 } from "../../reviewCommentContext";
 import { TimelineRowCtx } from "./timelineRowContext";
+// T3-CUSTOM(expbkt3): plan review comments render as prose cards.
+import { isPlanReviewSectionId, planReviewCommentTitle } from "@t3tools/shared/planReview";
 
 const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true, leadingWhitespace: true };
+
+// T3-CUSTOM(expbkt3): prose feedback preserves its plan title and quote.
+function UserMessagePlanReviewCommentCard({ comment }: { comment: ReviewCommentContext }) {
+  const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const quotedText = comment.diff.trim();
+  // "quoted text" is the format's placeholder for an anchor it could not resolve
+  // to a line range; there is nothing to tell the reader in that case.
+  const hasLineRange = comment.startIndex !== null && comment.endIndex !== null;
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/70 bg-background/70 p-3">
+      <div className="space-y-1">
+        <div className="text-foreground text-xs font-medium">
+          {planReviewCommentTitle(comment.filePath)}
+        </div>
+        <div className="text-muted-foreground text-xs">
+          {comment.sectionTitle}
+          {hasLineRange ? ` · ${comment.rangeLabel}` : null}
+        </div>
+      </div>
+      {quotedText.length > 0 && (
+        <blockquote className="border-primary/40 border-l-2 pl-2 text-muted-foreground text-xs italic whitespace-pre-wrap wrap-break-word">
+          {quotedText}
+        </blockquote>
+      )}
+      {comment.text.length > 0 && (
+        <div className="wrap-break-word text-sm">
+          <ChatMarkdown
+            text={comment.text}
+            cwd={ctx.markdownCwd}
+            threadRef={ctx.threadRef ?? undefined}
+            skills={ctx.skills}
+            parseRawHtml={false}
+            lineBreaks
+          />
+        </div>
+      )}
+      {comment.author ? (
+        <div className="text-muted-foreground text-xs">
+          {gt({ context: "byline of a plan review comment" })`by ${{ author: comment.author }}`}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function UserMessageReviewCommentCard({
   comment,
@@ -36,6 +84,10 @@ export default function UserMessageReviewCommentCard({
   const renderedAppearance = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(renderedAppearance);
   const ctx = use(TimelineRowCtx);
+  // T3-CUSTOM(expbkt3): plan comments contain prose rather than a code patch.
+  if (isPlanReviewSectionId(comment.sectionId)) {
+    return <UserMessagePlanReviewCommentCard comment={comment} />;
+  }
   const patch = buildReviewCommentRenderablePatch(comment);
   const renderablePatch = getRenderablePatch(patch, `review-comment:${comment.id}`, undefined, m);
   const sectionTitle = resolveReviewCommentSectionTitle(comment);

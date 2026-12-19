@@ -30,7 +30,7 @@ import * as Profiles from "../mcp/UserMcpProfileStore.ts";
 import { layer as OrchestrationEventStoreLive } from "../persistence/OrchestrationEventStore.ts";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { layer as OrchestrationCommandReceiptRepositoryLive } from "../persistence/OrchestrationCommandReceipts.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import { EventSinkV2 } from "./EventSink.ts";
@@ -40,9 +40,9 @@ import { planProjectCommand } from "./ProjectCommands.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Recovery from "./ProviderRuntimeRecoveryService.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 import { managerRouteLayer } from "./managerHttp.expbkt3.ts";
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const owner = UserId.make("owner");
@@ -96,10 +96,10 @@ const registryLayer = Layer.effect(
 const adapter = {
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("HTTP contract tests must not start provider processes"),
-} as ProviderAdapterV2["Service"];
+} as ProviderAdapter["Service"];
 const database = SqlitePersistenceMemory;
 const native = layerWithRegistry(
   { name: "manager-http" },

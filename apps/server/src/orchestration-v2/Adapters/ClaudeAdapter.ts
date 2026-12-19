@@ -15,9 +15,6 @@ import { applyClaudeAccountProfile } from "../../claudeAccounts/applyClaudeAccou
 import { presenceEnvironmentFor } from "../../presence/presenceEnvironment.expbkt3.ts";
 // T3-CUSTOM(expbkt3): fork execution environment overlays the provider instance.
 import { mergeSourceControlEnvironment } from "../../sourceControl/SourceControlExecutionEnvironment.ts";
-// T3-CUSTOM(expbkt3): the MCP credential fingerprint is built in a plain (non-Effect) function.
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- claudeMcpQueryOverrides is synchronous, and Effect's Crypto is effectful.
-import * as NodeCrypto from "node:crypto";
 
 import * as Layer from "effect/Layer";
 import * as DocumentText from "../../provider/DocumentText.ts";

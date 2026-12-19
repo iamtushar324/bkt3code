@@ -12,7 +12,8 @@ layer("100_TurnStartReadIndexes", (it) => {
   it.effect("keeps a user message with a malformed payload migratable", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 99 });
+      // T3-CUSTOM(expbkt3): upstream 99 registers as 1091 in the fork lane.
+      yield* runMigrations({ toMigrationInclusive: 1091 });
       yield* sql`
         INSERT INTO orchestration_v2_projection_messages (
           message_id, thread_id, role, streaming, created_at, updated_at, payload_json

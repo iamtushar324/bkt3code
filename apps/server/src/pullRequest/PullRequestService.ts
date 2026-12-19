@@ -900,7 +900,8 @@ const observeRead = Effect.fnUntraced(function* <A, E, R>(read: Effect.Effect<A,
   return { value: yield* read, observedAt };
 });
 
-const make = Effect.gen(function* () {
+// T3-CUSTOM(expbkt3): exported for the fork credential-cache test, which builds the service directly.
+export const make = Effect.gen(function* () {
   const mergedPullRequests = yield* PubSub.sliding<PullRequestMergeEvent>(64);
   const stateChanges = yield* PubSub.sliding<ThreadPullRequestKey>(64);
   const pullRequestRefreshEvents = yield* PubSub.sliding<PullRequestRefreshEvent>(64);

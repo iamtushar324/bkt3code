@@ -29,7 +29,7 @@ import * as Stream from "effect/Stream";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -41,7 +41,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import type { ProviderAdapterV2SessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderSwitchService from "./ProviderSwitchService.ts";
@@ -76,12 +76,12 @@ it.effect(
         status: "ready",
         cwd: "/repo",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       };
-      const runtime = (): ProviderAdapterV2SessionRuntime => ({
+      const runtime = (): ProviderAdapterSessionRuntime => ({
         credentialActorUserId,
         credentialSourceControlProfileId: null,
         instanceId,
@@ -116,7 +116,7 @@ it.effect(
         {
           instanceId,
           driver,
-          getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
           planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
           openSession: () => Effect.die("the command must only persist an outbox effect"),
         },

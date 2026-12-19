@@ -237,7 +237,8 @@ const makeDeriveSubagentThread =
     return ThreadId.make(`thread:subagent:${digest}`);
   };
 
-function deriveProviderThread(input: {
+// T3-CUSTOM(expbkt3): ForkLegacyProviderImport derives the same provider-thread id.
+export function deriveProviderThread(input: {
   readonly driver: ProviderDriverKind;
   readonly providerInstanceId?: ProviderInstanceId;
   readonly nativeThreadId: string;

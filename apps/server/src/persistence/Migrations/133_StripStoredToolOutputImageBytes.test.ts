@@ -36,7 +36,8 @@ layer("133_StripStoredToolOutputImageBytes", (it) => {
   it.effect("strips every stored image across pages inserted out of id order", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 132 });
+      // T3-CUSTOM(expbkt3): upstream 132 registers as 1124 in the fork lane.
+      yield* runMigrations({ toMigrationInclusive: 1124 });
       // More than one 200-row page, with ids descending so rowid order is the reverse of id order.
       const count = 450;
       for (let index = count; index > 0; index -= 1) {
@@ -51,7 +52,8 @@ layer("133_StripStoredToolOutputImageBytes", (it) => {
         `;
       }
 
-      yield* runMigrations({ toMigrationInclusive: 133 });
+      // T3-CUSTOM(expbkt3): upstream 133 registers as 1125 in the fork lane.
+      yield* runMigrations({ toMigrationInclusive: 1125 });
 
       const [remaining] = yield* sql<{ readonly total: number; readonly withBytes: number }>`
         SELECT COUNT(*) AS total, SUM(instr(payload_json, ${PNG_BASE64}) > 0) AS withBytes

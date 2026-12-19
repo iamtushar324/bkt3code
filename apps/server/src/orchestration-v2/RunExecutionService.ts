@@ -4,7 +4,6 @@ import { prepareOpenThreadComments } from "../threadcomments/turnContext.ts";
 import { ThreadCommentsService } from "../threadcomments/ThreadCommentsService.ts";
 // T3-CUSTOM(expbkt3): the server plan policy reaches every provider.
 import { appendAgentPlanInstructions } from "./forkAgentPlanInstructions.expbkt3.ts";
-import * as Option from "effect/Option";
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {

@@ -426,7 +426,8 @@ const makeServerConfigRpcLayer = (id: string, scopes: ReadonlyArray<AuthEnvironm
       scopes: [...scopes],
     },
     settingsClient: { secretReferences: true },
-  });
+    // T3-CUSTOM(expbkt3): a group built alone needs an explicit access state.
+  }).pipe(Layer.provide(Ws.layerForkWsAccessUnrestricted));
 
 const makeLayerConfigSources = () => {
   const base = ServerEnvironment.layerIdentity.pipe(
@@ -810,7 +811,10 @@ it.effect("shell groups read distinct threads once and keep each event's own seq
                           : [
                               [
                                 threadId,
-                                shell(threadId, threadId === "thread:archived" ? archivedDate : null),
+                                shell(
+                                  threadId,
+                                  threadId === "thread:archived" ? archivedDate : null,
+                                ),
                               ] as const,
                             ],
                       ),
@@ -2167,6 +2171,8 @@ it.effect("access changes made while the snapshot loads reach the client after i
     }).pipe(
       Effect.provide(
         Ws.layerAuthAccessWsRpc(AuthSessionId.make("current")).pipe(
+          // T3-CUSTOM(expbkt3): a group built alone needs an explicit access state.
+          Layer.provide(Ws.layerForkWsAccessUnrestricted),
           Layer.merge(RpcAuthorization.layer([AuthAccessReadScope])),
           Layer.merge(
             RpcInstrumentation.makeRpcInstrumentationLayer({
@@ -3953,7 +3959,8 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
   yield* RpcServer.make(Ws.OrchestrationReadWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
     Effect.provide(
       Layer.mergeAll(
-        Ws.layerOrchestrationReadWsRpc,
+        // T3-CUSTOM(expbkt3): a group built alone needs an explicit access state.
+        Ws.layerOrchestrationReadWsRpc.pipe(Layer.provide(Ws.layerForkWsAccessUnrestricted)),
         RpcAuthorization.layer(scopes),
         RpcInstrumentation.makeRpcInstrumentationLayer({
           userAgent: undefined,
@@ -5156,6 +5163,8 @@ it.effect(
       const client = yield* RpcTest.makeClient(targetedProjectionRpcs).pipe(
         Effect.provide(
           Ws.layerOrchestrationReadWsRpc.pipe(
+            // T3-CUSTOM(expbkt3): a group built alone needs an explicit access state.
+            Layer.provide(Ws.layerForkWsAccessUnrestricted),
             Layer.provide(services),
             Layer.merge(RpcAuthorization.layer([AuthOrchestrationReadScope])),
           ),

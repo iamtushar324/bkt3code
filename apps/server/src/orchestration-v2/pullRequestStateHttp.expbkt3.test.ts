@@ -1,4 +1,4 @@
-import { makeForkCompatibilityTestLayer } from "./testkit/ForkCompatibility.expbkt3.ts";
+import { makeForkCompatibilityTestLayer } from "../../testkit/ForkCompatibility.expbkt3.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

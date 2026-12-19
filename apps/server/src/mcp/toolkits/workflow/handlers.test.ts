@@ -178,6 +178,9 @@ it.effect(
     Effect.gen(function* () {
       const named: Array<string | undefined> = [];
       const scope: McpInvocationContext.McpInvocationScope = {
+        // T3-CUSTOM(expbkt3): fork scope fields.
+        principal: "external-operator",
+        actorUserId: null,
         environmentId: EnvironmentId.make("environment:workflow"),
         requestNamespace: "client:workflow",
         thread: undefined,

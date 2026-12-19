@@ -22,3 +22,6 @@ const activity = BackgroundActivity.makeBackgroundActivity({
 
 export const layerObserver = activity.layerObserver;
 export const layerReporter = activity.layerReporter;
+// T3-CUSTOM(expbkt3): BEGIN — features/presence retains the open thread as a scope.
+export const retainScope = activity.retainScope;
+// T3-CUSTOM(expbkt3): END

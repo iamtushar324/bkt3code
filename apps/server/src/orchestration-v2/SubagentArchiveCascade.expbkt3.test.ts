@@ -25,7 +25,7 @@ import { EventSinkV2 } from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as SubagentArchiveCascade from "./SubagentArchiveCascade.expbkt3.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 
 const layerTest = layerWithRegistry(
   { name: "SubagentArchiveCascade.expbkt3.test.ts" },

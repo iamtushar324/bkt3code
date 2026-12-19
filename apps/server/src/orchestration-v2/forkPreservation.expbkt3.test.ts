@@ -15,8 +15,8 @@ import * as Effect from "effect/Effect";
 import { OrchestratorV2 } from "./Orchestrator.ts";
 import { CurrentOrchestrationActorUserId } from "./forkActor.expbkt3.ts";
 import { layerFromAdapters } from "./ProviderAdapterRegistry.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 import { legacyActivities } from "./legacyProjection.expbkt3.ts";
 import { legacyActivityItem } from "./ForkLegacyHistory.expbkt3.ts";
 import { forkHasPendingAsyncUserInput } from "./forkAsyncInput.expbkt3.ts";
@@ -28,7 +28,7 @@ const registry = layerFromAdapters([
   {
     instanceId: providerInstanceId,
     driver: ProviderDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
     openSession: () => Effect.die("Provider execution is outside this test."),
   },

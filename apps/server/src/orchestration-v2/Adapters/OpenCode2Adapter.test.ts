@@ -719,6 +719,9 @@ const setMcpSession = (
   tools?: Parameters<typeof mcp.set>[0]["tools"],
 ) =>
   mcp.set({
+    // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+    actorUserId: null,
+    upstreamServers: [],
     environmentId: EnvironmentId.make("environment:opencode2-adapter"),
     threadId,
     providerSessionId: "mcp:opencode2-adapter",

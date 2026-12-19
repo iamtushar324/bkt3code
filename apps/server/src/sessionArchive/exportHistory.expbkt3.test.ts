@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import { ServerConfig } from "../config.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import { OrchestrationEngineService } from "../orchestration-v2/Services/OrchestrationEngine.ts";
-import { makeForkCompatibilityTestLayer } from "../orchestration-v2/testkit/ForkCompatibility.expbkt3.ts";
+import { makeForkCompatibilityTestLayer } from "../../testkit/ForkCompatibility.expbkt3.ts";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ServerSettings from "../serverSettings.ts";

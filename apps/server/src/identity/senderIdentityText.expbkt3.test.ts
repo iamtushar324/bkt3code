@@ -162,8 +162,8 @@ describe("humanSenderOf", () => {
 
 const message = (
   text: string,
-  overrides: Partial<ProviderAdapter.ProviderAdapterV2TurnMessage> = {},
-): ProviderAdapter.ProviderAdapterV2TurnMessage => ({
+  overrides: Partial<ProviderAdapter.ProviderAdapterTurnMessage> = {},
+): ProviderAdapter.ProviderAdapterTurnMessage => ({
   messageId: MessageId.make(`message-${text}`),
   text,
   attachments: [],
@@ -243,15 +243,15 @@ describe("withSenderIdentityRuntime", () => {
   });
 
   const recordingRuntime = (driver: string) => {
-    const started: Array<ProviderAdapter.ProviderAdapterV2TurnMessage> = [];
-    const steered: Array<ProviderAdapter.ProviderAdapterV2TurnMessage> = [];
+    const started: Array<ProviderAdapter.ProviderAdapterTurnMessage> = [];
+    const steered: Array<ProviderAdapter.ProviderAdapterTurnMessage> = [];
     const runtime = {
       driver: ProviderDriverKind.make(driver),
-      startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+      startTurn: (input: ProviderAdapter.ProviderAdapterTurnInput) =>
         Effect.sync(() => void started.push(input.message)),
-      steerTurn: (input: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+      steerTurn: (input: ProviderAdapter.ProviderAdapterSteerInput) =>
         Effect.sync(() => void steered.push(input.message)),
-    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+    } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
     const wrapped = withSenderIdentityRuntime(
       runtime,
       { actorUserId: UserId.make(alice.userId), identityEnvironment },
@@ -265,10 +265,10 @@ describe("withSenderIdentityRuntime", () => {
     providerThread: { id: ProviderThreadId.make("provider-thread-identity") },
     providerTurnId: ProviderTurnId.make("provider-turn-identity"),
   };
-  const turn = (turnMessage: ProviderAdapter.ProviderAdapterV2TurnMessage) =>
-    ({ ...ids, message: turnMessage }) as unknown as ProviderAdapter.ProviderAdapterV2TurnInput;
-  const steer = (turnMessage: ProviderAdapter.ProviderAdapterV2TurnMessage) =>
-    ({ ...ids, message: turnMessage }) as unknown as ProviderAdapter.ProviderAdapterV2SteerInput;
+  const turn = (turnMessage: ProviderAdapter.ProviderAdapterTurnMessage) =>
+    ({ ...ids, message: turnMessage }) as unknown as ProviderAdapter.ProviderAdapterTurnInput;
+  const steer = (turnMessage: ProviderAdapter.ProviderAdapterTurnMessage) =>
+    ({ ...ids, message: turnMessage }) as unknown as ProviderAdapter.ProviderAdapterSteerInput;
 
   it.effect("gives an automated steer in a human turn the automation block", () =>
     Effect.gen(function* () {
@@ -358,10 +358,10 @@ describe("withSenderIdentityRuntime", () => {
     Effect.gen(function* () {
       const runtime = {
         driver: ProviderDriverKind.make("opencode"),
-        startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+        startTurn: (input: ProviderAdapter.ProviderAdapterTurnInput) =>
           Effect.sync(() => assert.equal(input.message.text, "hi")),
         steerTurn: () => Effect.void,
-      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
       const wrapped = withSenderIdentityRuntime(runtime, { actorUserId: null }, Option.none());
       yield* wrapped.startTurn(turn(message("hi")));
     }),

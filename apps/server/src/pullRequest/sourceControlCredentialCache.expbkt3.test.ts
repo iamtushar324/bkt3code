@@ -17,7 +17,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 
 import { makePullRequestWatchOwnerExecution } from "../orchestration-v2/forkPullRequestWatchIdentity.expbkt3.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
-import { v2PullRequestThread } from "../orchestration-v2/testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread } from "../../testkit/PullRequestFixtures.ts";
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";

@@ -8091,6 +8091,9 @@
     ["expected"],
     "). Usuń to połączenie i dodaj je ponownie."
   ],
+  "f381359cb274d3d7": "This environment requires a signed-in user. Sign in and try again.",
+  "982ce7379a5d15ee": "This environment did not accept your identity. It may belong to a different workspace, or your account may not be a member of it.",
+  "c6281c916b629199": "Your account is blocked on this environment.",
   "6a7eefcdebd51956": "Poświadczenie środowiska jest nieprawidłowe.",
   "0a923bdf389555ac": "Poświadczenie środowiska nie przyznaje wymaganego dostępu.",
   "b554ce38015db36b": "Środowisko odrzuciło żądanie uwierzytelnienia.",
@@ -8135,6 +8138,7 @@
   "fc6c336587b4276a": "Oczekiwanie na zatwierdzenie na hoście",
   "ad23f0f364e5ddc1": ["Nie udało się połączyć. Łączenie ponownie... Powód: ", ["error"]],
   "41fc7348cf720a15": "Łączenie ponownie...",
+  "5a31ef594b1803ee": "Connected · slow to respond",
   "3f7a4f552eb9ee75": "Połączono",
   "783fe8721ae775b4": ["Połączenie nie powiodło się. Powód: ", ["error"]],
   "9dbe8b76006179c9": "Połączenie nie powiodło się",
@@ -11341,6 +11345,8 @@
   "e16a5f04ad34bea6": "Edytuj zaplanowane zadanie",
   "fc4d22d805be5987": "Konto",
   "62a91d7d9601d676": "Komponenty UI",
+  "2664385eb6bbe7ed": "Users",
+  "5be731c3c72b92c6": "Plan review",
   "2fbd421139ce3c29": "Wróć",
   "515074fe681f38bb": "Wróć na stronę główną",
   "ca91bde751481f6e": "Nie znaleziono trasy",
@@ -12101,6 +12107,16 @@
   "a2727c6c78833ec4": "Nie udało się zachować wiadomości w kolejce.",
   "c10c63f28bc019af": "Nie udało się przywrócić wiadomości w kolejce.",
   "25ea9413fd563724": "Nie udało się sparować ze środowiskiem.",
+  "605328c212b9810d": [
+    "Forget ",
+    ["name"],
+    " and its cached threads and unsent messages on this device."
+  ],
+  "f301bfb1bdbffe4b": [
+    "Forget ",
+    ["name"],
+    " and its cached threads and unsent messages on this device. Switch it off instead to keep it saved."
+  ],
   "ba2b444c4aebc6ec": "To połączenie nie może zaktualizować gałęzi wątku.",
   "9ca21d8f7622f31a": "Załączniki nie są gotowe",
   "e8e508394f9ae7ab": "Poczekaj, aż wysyłki się zakończą, albo ponów nieudane wysyłki.",
@@ -12160,6 +12176,8 @@
   "52149553c01146a9": ["Najpierw uruchom wątek ", ["provider"]],
   "bae08e8a0a01c39a": "Wyślij wiadomość przed przesłaniem informacji zwrotnej.",
   "b5b36c15ab6a86c1": "Nie udało się zapisać wiadomości w kolejce.",
+  "06b57355981c78d4": "Failed to save the retry request.",
+  "b869ac48e2a654dd": "Failed to remove the rejected message.",
   "dda9fdfd76d93cca": ["Działa od ", ["elapsed"], "s"],
   "1e9683e8ced34c3f": "Przejdź w górę",
   "3d7bbc303ccd2dd1": "Więcej akcji",
@@ -13097,6 +13115,7 @@
   "3431477a42a1792e": "Ten diff jest pusty.",
   "ea27dee4af84c962": "Częściowy diff",
   "c3ceec490d628d41": "Przegląd niedostępny",
+  "be1da3273ffdb5bd": "Try again",
   "e2688849f060f4c9": [
     "Zmiany tej tury w ",
     {
@@ -13297,6 +13316,7 @@
     " na stronie logowania."
   ],
   "b10ae6065e6c2f3f": "Niedostępne na tej platformie",
+  "fbf256474cb9f396": "The BK sidebar groups threads by lifecycle and shows the full row lane: worktree codename, Linear tags, priority and owner. Experimental; turn it off to return to the stock list.",
   "2c4a1f91841daf05": "Jeden wątek, ta sama rozmowa",
   "f6073c3a3b8a7b7a": "Jeden wątek, świeża sesja",
   "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
@@ -13400,6 +13420,7 @@
   "c8c52fccfab3ed12": "Dni bezczynności",
   "bd1801b4c1402c9f": "Domyślne automatyczne dokańczanie różni się",
   "a39859173ceced06": "Składaj wątki robocze i monitorujące do Sekcji roboczej. Wracają na górę listy, gdy Cię potrzebują. Gdy to jest włączone, aktywne wątki są uporządkowane według czasu i nie można ich przenosić.",
+  "1bccb0de253434b9": "Opt into retired interfaces kept for compatibility. Plan Mode restores the Build/Plan control; otherwise every task runs in Build mode.",
   "3a260203f2c67208": "Raporty trafiają do zespołu T3. Raport, o który poprosisz, jest najpierw pokazywany Tobie w karcie, wraz ze zarysami ostatnich tur. Włącz tam Dołącz rozmowę, aby dodać wiadomości tur, których dotyczy raport.",
   "dd96626316161779": ["Pobrać ", ["model"], "?"],
   "99efdf5c165f63db": [
@@ -13474,6 +13495,8 @@
   "4fa5f8de74277060": "zachowanie wątków",
   "71f9ecae9e2b676f": "współautorzy",
   "b97458947ebf9019": "klonuj do folderów hosta",
+  "76a31c99fcd34015": "legacy",
+  "1c0cb0cb37c85a9b": "plan mode",
   "a9030c9eba6d00fd": "połącz maszynę",
   "1760c55a7a195c2c": "pamięć podręczna klonów",
   "356b52cd742988fa": "kompaktowanie w tle",
@@ -13926,6 +13949,8 @@
   "3dc87739c7bec663": "Nie udało się edytować wiadomości",
   "2d70e3b344c65591": "Nie udało się wyświetlić rozmowy",
   "3931dd33281646aa": "Uruchamianie zadania…",
+  "97a99bbe7f98a568": "Message was not accepted",
+  "a92f10b955011c35": "Edit",
   "1e4799a24780496c": "Kopiuj link do promptu",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokenów"],
   "a2195e7a986c1341": "Oczekujące",
@@ -14151,6 +14176,8 @@
   "fcbb0fb807f28ffe": "Pokaż konto dostawcy",
   "ee1504893044fff8": "Maksymalizuj wątek",
   "97ef817cf428fd96": "Zamknij wątek",
+  "0a15eb1951628807": "Question",
+  "13a08b94738feff5": "People",
   "d6b473a058bd2034": [
     [
       "count",
@@ -14224,6 +14251,7 @@
   "b24786c2d168ef2b": "Otwiera wątek. Przesuń w lewo, aby dokończyć lub uśpić.",
   "898d04352debc06e": "Otwiera wątek",
   "a94f4f487f873c7c": "Szkic",
+  "7e9f9992076f64ed": "Failed",
   "79e1c2414afe8ab5": "Wyśle po ponownym połączeniu",
   "b0ee53f27b5d15c8": ["Nowy wątek na ", ["branch"]],
   "ae34c537dfc5679e": "Agent zarządzany przez dostawcę",
@@ -14289,6 +14317,8 @@
   "c28d4acb59f3bc45": "wiadomości w kolejce do wysłania",
   "c222cb94d9e147e5": "ponowne generowanie tytułu",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
+  "b43ed152123f19ae": "Switch to plan mode",
+  "ecba6274d5774fc3": "Switch to default mode",
   "8354df41546ca2a0": [
     [
       "term",
@@ -14652,6 +14682,14 @@
   "f85f86d550f7586e": "Nazwa gałęzi worktree",
   "cc6d02876c26af67": "Anuluj commit",
   "7842a9e016fbdf50": "Jesteś na domyślnej gałęzi. Możesz utworzyć nową gałąź przy commitowaniu.",
+  "bae6185cea3dbcb6": "Identity",
+  "cb111d55acf071e8": [
+    "Commit as @",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "2e463c1f880b8d56": "Treść commita",
   "9370fdce25dca815": "Zostaw puste, aby wygenerować treść automatycznie.",
   "1effc18e30eeb787": [

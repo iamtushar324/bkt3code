@@ -219,6 +219,9 @@ const make = Effect.gen(function* () {
     readonly id: ThreadId;
     readonly providerInstanceId: string;
   }): McpInvocationContext.McpThreadInvocationScope => ({
+    // T3-CUSTOM(expbkt3): fork scope fields; the handoff acts as the thread itself, for no user.
+    principal: "provider-session",
+    actorUserId: null,
     environmentId: hereId,
     requestNamespace: `handoff:${thread.id}`,
     thread: {

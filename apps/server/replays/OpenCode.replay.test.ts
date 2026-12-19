@@ -164,9 +164,32 @@ describe("OpenCode replay fixtures", () => {
       const recorded = yield* readProviderReplayTranscript(
         new URL("../testkit/fixtures/opencode2_fork/opencode_transcript.ndjson", import.meta.url),
       );
-      const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript(
-        withDirectory(recorded, cwd),
+      // T3-CUSTOM(expbkt3): BEGIN — an independent runtime reads its catalog and checks the source is idle.
+      const forkSubscription = recorded.entries.findIndex(
+        (entry) =>
+          entry.type === "expect_outbound" &&
+          typeof entry.frame === "object" &&
+          entry.frame !== null &&
+          "type" in entry.frame &&
+          entry.frame.type === "message.list",
       );
+      const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript(
+        withDirectory(
+          {
+            ...recorded,
+            entries: [
+              ...recorded.entries.slice(0, forkSubscription),
+              { type: "expect_outbound", frame: { type: "event.subscribe" } },
+              ...recorded.entries.slice(1, 3),
+              out("session.active"),
+              reply("session.active", { data: {} }),
+              ...recorded.entries.slice(forkSubscription),
+            ],
+          },
+          cwd,
+        ),
+      );
+      // T3-CUSTOM(expbkt3): END
       const source = threadCommands(name, cwd);
       const target = ThreadId.make(`thread:${name}:target`);
       const commands: ReadonlyArray<OrchestrationV2Command> = [

@@ -39,6 +39,8 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderThread,
   ProviderDriverKind,
+  // T3-CUSTOM(expbkt3): account rotation trigger events.
+  type ProviderRuntimeEvent,
   ProviderSessionId,
   ProviderTurnId,
   RunAttemptId,
@@ -47,6 +49,8 @@ import {
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+// T3-CUSTOM(expbkt3): account rotation trigger.
+import { observeForkProviderEvents } from "../../provider/ForkProviderSessions.expbkt3.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -461,6 +465,9 @@ const makeMcpSession = (
   threadId: ThreadId,
   overrides: Partial<McpProviderSession.McpProviderSessionConfig> = {},
 ): McpProviderSession.McpProviderSessionConfig => ({
+  // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+  actorUserId: null,
+  upstreamServers: [],
   environmentId: EnvironmentId.make(`environment-${threadId}`),
   threadId,
   providerSessionId: `mcp-session-${threadId}`,
@@ -747,11 +754,16 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.deepEqual(queryPolicy, expected as ClaudeAdapter.ClaudeRuntimeQueryPolicy);
   });
 
+  // T3-CUSTOM(expbkt3): actual credentials live only in the spawned environment. The
+  // fingerprint is sha256("Bearer secret-claude-token") in hex.
+  const credentialFingerprint = "d7453d535081696903909cc1e5e70f08f1dd329daf74bd4367b4ba07fbb53daf";
+
   const T3_MCP_SERVERS = {
     "t3-code": {
       type: "http",
       url: "http://127.0.0.1:43123/mcp",
-      headers: { Authorization: "Bearer secret-claude-token" },
+      // T3-CUSTOM(expbkt3): no raw secret in CLI configuration.
+      headers: { Authorization: "Bearer ${T3_MCP_BEARER_TOKEN}" },
       timeout: ClaudeAdapter.CLAUDE_T3_MCP_TOOL_TIMEOUT_MS,
     },
   } as const;
@@ -769,6 +781,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         ...ClaudeAdapter.CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS,
       ],
       mcpServers: T3_MCP_SERVERS,
+      // T3-CUSTOM(expbkt3): pin the process credential identity.
+      mcpCredentialFingerprint: credentialFingerprint,
     });
     assert.isFalse(overrides.allowedTools?.includes(ClaudeAdapter.CLAUDE_T3_MCP_TOOL_WILDCARD));
 
@@ -820,6 +834,9 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       }),
     );
     assert.notEqual(rotatedKey, initialKey);
+    // T3-CUSTOM(expbkt3): a cache identity must never carry either raw token.
+    assert.notInclude(initialKey, "secret-claude-token");
+    assert.notInclude(rotatedKey, "rotated-claude-token");
     const keyFor = (folderPath?: string) =>
       ClaudeAdapter.claudeEffectiveQueryPolicyKey(
         queryPolicy,
@@ -836,6 +853,35 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.notEqual(keyFor("/repos/api"), keyFor("/repos/api-moved"));
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
   });
+
+  // T3-CUSTOM(expbkt3): exercise the real query replacement path, not only its policy-key helper.
+  it.effect("replaces a settled live query with the rotated MCP token in its environment", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread-claude-live-mcp-rotation");
+      const h = yield* makeClaudeHarness({
+        threadId,
+        environment: { T3_MCP_BEARER_TOKEN: "stale-inherited-token" },
+      });
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      for (const token of ["first-live-token", "second-live-token"]) {
+        yield* mcpSessions.set(
+          makeMcpSession(threadId, { authorizationHeader: `Bearer ${token}` }),
+        );
+        yield* h.startTurn("Use the current MCP credential.");
+        yield* h.finishTurn();
+      }
+      const opened = h.claude.openedInputs().map((input) => input.options);
+      assert.equal(opened.length, 2);
+      assert.equal(h.claude.closeCount(), 1);
+      assert.equal(opened[0]?.env?.T3_MCP_BEARER_TOKEN, "first-live-token");
+      assert.equal(opened[1]?.env?.T3_MCP_BEARER_TOKEN, "second-live-token");
+      assert.equal(opened[1]?.resume, NATIVE_SESSION);
+      for (const options of opened) {
+        assert.notInclude(encodeJsonString(options.mcpServers), "first-live-token");
+        assert.notInclude(encodeJsonString(options.mcpServers), "second-live-token");
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
 
   it("adds user servers and skill switches next to t3-code, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
@@ -877,6 +923,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       readOnlySandbox: false,
     });
     assert.deepEqual<unknown>(overrides, {
+      // T3-CUSTOM(expbkt3): query cache uses a fingerprint.
+      mcpCredentialFingerprint: credentialFingerprint,
       allowedTools: [ClaudeAdapter.CLAUDE_T3_MCP_TOOL_WILDCARD],
       mcpServers: {
         supabase: {
@@ -5918,6 +5966,52 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         );
       }
     }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // T3-CUSTOM(expbkt3): Claude account rotation reacts to this fork event.
+  it.effect("sends the account-rotation trigger for a rejection in a turn and between turns", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const triggers: Array<ProviderRuntimeEvent> = [];
+      yield* observeForkProviderEvents((event) =>
+        Effect.sync(() => {
+          if (event.type === "account.rate-limits.updated") triggers.push(event);
+        }),
+      );
+      const now = yield* DateTime.now;
+      const resetsAt = Math.floor(DateTime.toEpochMillis(now) / 1000) + 7_200;
+      // The frame bkt3 streamed on 2026-10-06: no top-level utilization, the
+      // fraction only under unifiedWindows, overage switched off.
+      const rejection = (rateLimitType: "five_hour" | "seven_day_opus") =>
+        F.rateLimit({
+          status: "rejected",
+          rateLimitType,
+          resetsAt,
+          overageStatus: "rejected",
+          isUsingOverage: false,
+          unifiedWindows: { [rateLimitType]: { utilization: 1.02, resetsAt } },
+        });
+      yield* h.startTurn("Continue.");
+      yield* h.claude.emitAndWait(rejection("five_hour"));
+      yield* h.finishTurn("Paused.");
+      // A background agent hits the limit while no turn runs.
+      yield* h.claude.emitAndWait(rejection("five_hour"));
+      // A model-scoped window has no account ring, but it still rotates.
+      yield* h.claude.emitAndWait(rejection("seven_day_opus"));
+
+      assert.deepEqual(
+        triggers.map((event) =>
+          event.type === "account.rate-limits.updated"
+            ? [event.raw?.messageType, event.payload.limits.windows.map((window) => window.id)]
+            : [],
+        ),
+        [
+          ["rate_limit_event", ["five_hour"]],
+          ["rate_limit_event", ["five_hour"]],
+          ["rate_limit_event", []],
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each([

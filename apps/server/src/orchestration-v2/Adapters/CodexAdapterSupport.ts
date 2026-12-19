@@ -9,6 +9,8 @@ import {
 } from "@t3tools/contracts";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+// T3-CUSTOM(expbkt3): type of the thread MCP session passed to the client factory.
+import type * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { AgentScope } from "@t3tools/shared/AgentScope";
@@ -138,6 +140,8 @@ export interface CodexAppServerClientOpenInput {
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
   readonly settings: CodexSettings;
   readonly environment: NodeJS.ProcessEnv;
+  // T3-CUSTOM(expbkt3): the thread's MCP session, read from McpProviderSessions by the adapter.
+  readonly mcpSession?: McpProviderSession.McpProviderSessionConfig | undefined;
 }
 
 export interface CodexAppServerClientFactoryShape {

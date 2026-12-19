@@ -257,11 +257,15 @@ export const make = Effect.gen(function* () {
                     "Content-Type": "text/html; charset=utf-8",
                     "Cache-Control": "no-store",
                     "Content-Security-Policy": contentSecurityPolicy,
+                    // T3-CUSTOM(expbkt3): every shell response carries the anti-framing header.
+                    "X-Frame-Options": "DENY",
                   },
                 });
               }
               if ("assetDirectory" in source) {
                 response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+                // T3-CUSTOM(expbkt3): legacy defense in depth, as withContentSecurityPolicy does.
+                response.headers.set("X-Frame-Options", "DENY");
                 return response;
               }
               return withContentSecurityPolicy(response, contentSecurityPolicy);

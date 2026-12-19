@@ -89,6 +89,9 @@ const handoffFrom = <A, E>(
   options?: { readonly plainFolderRepositories?: number },
 ) => {
   const scope: McpInvocationContext.McpInvocationScope = {
+    // T3-CUSTOM(expbkt3): fork scope fields.
+    principal: "provider-session",
+    actorUserId: null,
     environmentId,
     requestNamespace: "provider-session:handoff",
     thread: {

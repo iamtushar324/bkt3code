@@ -341,6 +341,9 @@ describe("limitRecoveryCommand arming", () => {
             worker.drain(),
           );
           const scope: McpInvocationScope = {
+            // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+            principal: "provider-session",
+            actorUserId: null,
             environmentId: EnvironmentId.make("environment:task-cancel-limit"),
             requestNamespace: "provider-session:task-cancel-limit",
             thread: {

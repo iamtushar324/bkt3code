@@ -3443,6 +3443,9 @@
     ["expected"],
     "). Удалите это подключение и добавьте его снова."
   ],
+  "f381359cb274d3d7": "This environment requires a signed-in user. Sign in and try again.",
+  "982ce7379a5d15ee": "This environment did not accept your identity. It may belong to a different workspace, or your account may not be a member of it.",
+  "c6281c916b629199": "Your account is blocked on this environment.",
   "6a7eefcdebd51956": "Учётные данные окружения недействительны.",
   "0a923bdf389555ac": "Учётные данные окружения не дают нужного доступа.",
   "b554ce38015db36b": "Окружение отклонило запрос аутентификации.",
@@ -3484,6 +3487,7 @@
   "fc6c336587b4276a": "Ожидание подтверждения на хосте",
   "ad23f0f364e5ddc1": ["Не удалось подключиться. Переподключение... Причина: ", ["error"]],
   "41fc7348cf720a15": "Переподключение...",
+  "5a31ef594b1803ee": "Connected · slow to respond",
   "3f7a4f552eb9ee75": "Подключено",
   "3cfa4620b84de811": "Клиент не поддерживается",
   "783fe8721ae775b4": ["Ошибка подключения. Причина: ", ["error"]],
@@ -6792,6 +6796,7 @@
   "55f0ea2207e185b2": "Осьминог",
   "cef63eba7dc7839b": "Росток",
   "cac09e9841b2fb51": "Предпросмотр плана недоступен.",
+  "ef2f3cd95f739947": "Implement plan",
   "16a8f79402aa42c5": "Не удалось завершить вход в ChatGPT",
   "c1301f048c3acc87": "Среда, для которой он предназначался, недоступна на этом устройстве.",
   "6e4e458bf87aab2f": "Вернитесь к провайдеру и повторите попытку.",
@@ -7131,7 +7136,6 @@
   "6da640c1bb806b85": "Только верхний уровень",
   "c9b52596d9e065c0": "Пропустить",
   "3156e97be5954f86": "Текущее рабочее дерево",
-  "cd3933c4d1740135": "Рабочее дерево",
   "beb2286a4d9c291d": "Локальная копия",
   "b1c1e5a7e24221a9": ["Предыдущее рабочее дерево (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "Предыдущее рабочее дерево",
@@ -8450,6 +8454,8 @@
   "1764defd1d3b1deb": "Устройство",
   "c3117cc485d775d5": "Смотрите на iOS Simulator или Android Emulator.",
   "e00d3a5841d2ccdc": "Задайте побочный вопрос, пока тред продолжает работу.",
+  "5be731c3c72b92c6": "Plan review",
+  "9fee73fef652b246": "Comments",
   "39727ba5f67a4a40": ["Тред на ", ["label"]],
   "f95dc5670367329e": "нужно подтверждение",
   "89d8a5ccb300286d": "нужен ввод",
@@ -9232,7 +9238,11 @@
           [
             "term",
             "select",
-            { "cr": "запроса на изменение", "mr": "мерж-реквеста", "other": "пул-реквеста" }
+            {
+              "cr": "запроса на изменение",
+              "mr": "мерж-реквеста",
+              "other": "пул-реквеста"
+            }
           ]
         ],
         "many": [
@@ -9241,7 +9251,11 @@
           [
             "term",
             "select",
-            { "cr": "запросов на изменение", "mr": "мерж-реквестов", "other": "пул-реквестов" }
+            {
+              "cr": "запросов на изменение",
+              "mr": "мерж-реквестов",
+              "other": "пул-реквестов"
+            }
           ]
         ],
         "one": [
@@ -9250,7 +9264,11 @@
           [
             "term",
             "select",
-            { "cr": "запрос на изменение", "mr": "мерж-реквест", "other": "пул-реквест" }
+            {
+              "cr": "запрос на изменение",
+              "mr": "мерж-реквест",
+              "other": "пул-реквест"
+            }
           ]
         ],
         "other": [
@@ -9259,7 +9277,11 @@
           [
             "term",
             "select",
-            { "cr": "запроса на изменение", "mr": "мерж-реквеста", "other": "пул-реквеста" }
+            {
+              "cr": "запроса на изменение",
+              "mr": "мерж-реквеста",
+              "other": "пул-реквеста"
+            }
           ]
         ]
       }
@@ -9616,6 +9638,9 @@
   "45811c243d5d7bf8": ["Не удалось сохранить ссылки VCS: ", ["cause"]],
   "4ef02a5c2b548f20": ["Не удалось удалить ссылки VCS: ", ["cause"]],
   "ceadee7225c4cd7f": ["Не удалось очистить ссылки VCS: ", ["cause"]],
+  "ea7501a2aae98161": ["Could not load outbox: ", ["cause"]],
+  "34990fbb5efd7744": ["Could not save outbox: ", ["cause"]],
+  "81ec289fb61c2593": ["Could not remove outbox: ", ["cause"]],
   "6860d64b09c85f0d": ["Не удалось очистить окружение: ", ["cause"]],
   "6c720aad1f79ecb0": "IndexedDB недоступна в этом контексте браузера.",
   "87e220f3f4ac1c6a": "Неизвестная ошибка IndexedDB",
@@ -11201,7 +11226,6 @@
   "0cd7bc65f49511c7": "План сохранён в рабочую область",
   "63dd1b5421a581ed": "Не удалось сохранить план",
   "a5f71ece2dcb7510": "Ошибка при сохранении.",
-  "aa777039f667dfd0": "План",
   "edc383735f7efaa6": "Действия с планом",
   "b873028b281c2720": "Скопировано!",
   "493f112918702671": "Копировать в буфер обмена",
@@ -11464,6 +11488,8 @@
       "v": "v"
     }
   ],
+  "e913b959861a4586": "Clipboard API is unavailable while copying session context.",
+  "d36512b4d9e4a6bb": "Failed to copy session context to the clipboard.",
   "6cfcdea92cfd773f": "Контроль версий",
   "913eaa8bec3d6292": "Чтобы взять блок, нажмите Пробел или Enter. Перемещайте его стрелками, отпустите Пробелом или Enter, отмените клавишей Escape.",
   "aef65e1ba59f67a4": ["Элемент «", ["item"], "» взят."],
@@ -12115,6 +12141,7 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Аннотация предпросмотра, ", ["label"]],
+  "4cb73f6916c185e5": ["by ", ["author"]],
   "cebc83d08a9ca1ac": "Вывод больше недоступен.",
   "9a96cfddf03ad9f6": "Изображение из вывода инструмента",
   "518ab3d00c796a64": "Результат поиска",
@@ -12481,6 +12508,8 @@
   "e6df81b10404ce9e": "Отправка сейчас недоступна. Завершите текущее действие, затем отправьте.",
   "02da35530eecabd3": "Предыдущее сообщение ещё отправляется.",
   "3c5a55eb59f37122": "Отправьте снова, когда оно пройдёт или завершится ошибкой.",
+  "e2017011b1b7addd": "Message could not be saved",
+  "f16616eceee5b42f": "Your draft is still available. Try again.",
   "5646c41fc4410bc4": "Нет подключения: сообщение не отправлено",
   "9bdfe3b2dfeb36f3": "Переподключение к окружению. Повторите, когда подключение восстановится.",
   "13e193600720c760": "Боковой чат не начат",
@@ -14685,7 +14714,17 @@
   "ec4bf0bce12d6b9c": "Привязка...",
   "3e42814d5a07cf27": "Привязать",
   "2fa87a620c5db1e0": "Привязать пул-реквест",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " хочет слить в ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " хочет слить в ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Не удалось сохранить доступ для мейнтейнеров",
   "0132728080519974": [
     [
@@ -16151,118 +16190,28 @@
   "30440f98e929440a": "Rebase стека",
   "13718a03e3144142": "Каждый сливаемый слой должен быть открыт и готов к ревью.",
   "012c67c7f1a99e33": "Автослияние стека",
-  "e4dad86ea624d39c": "This environment requires a signed-in user. Sign in and try again.",
-  "64b8912951cf35ee": "This environment did not accept your identity. It may belong to a different workspace, or your account may not be a member of it.",
-  "610c4043a12d3e60": "Your account is blocked on this environment.",
-  "d20f7013c036cc32": "Connected · slow to respond",
-  "bc690793b36437ba": "Implement plan",
-  "558ee6a411fcebbe": "Implement {title}",
   "3cb02878ace66f0f": "Restart from the update button when you are at a good stopping point.",
-  "a3231201ef3a0587": "Could not load outbox: {cause}",
-  "d4d460e8b448b942": "Could not save outbox: {cause}",
-  "08e81c762c5516d2": "Could not remove outbox: {cause}",
-  "fb9dfbbca2eaf15a": "Add feedback to refine the plan, or leave this blank to implement it",
-  "53628149fa258575": "Mode",
-  "67733c48eaaec73a": "Plan",
-  "7f041c297a7878cb": "Plan mode. Click to return to normal build mode",
-  "9420c5a7f6e939b6": "Default mode. Click to enter plan mode",
   "07d225dd405d3055": "Plan ready",
-  "162e521d81dd8a12": "Sending...",
-  "d34d1aca68847c45": "Refine",
-  "6d61922c1ec4f538": "Implement",
-  "48b34251c2e4b853": "Implementation actions",
-  "872ef8bcb3ed2fe4": "Implement in a new thread",
-  "49be351fddeab442": "Switch this thread into plan mode",
-  "c75b35c35859e768": "Switch this thread back to normal build mode",
-  "7927132017f86e3b": "Remove {environment} from this device?\nThis forgets its pairing, credentials, cached threads, and any unsent messages here. Switch it off instead to keep it saved.",
-  "29d1e8f1c74b8758": "Chat: Scroll Up One Page",
-  "eb7583c282e7891d": "Chat: Scroll Down One Page",
-  "f18decd314d74d04": "Chat: Jump to Latest Message",
-  "52dae7bc1dfd1961": "Users",
-  "73c5a7ce2e212223": "Project Access",
-  "53d85e7f8d06137b": "Claude Account Access",
-  "7a7ac7fc4ff029c7": "BK Add-ons",
-  "0f60e9f6f56050dc": "Legacy",
-  "7c2b5d53c26e3c06": "Build/Plan, /plan, /default, and Shift+Tab are on by default. Off uses build mode.",
-  "1ef0ccbe5aa656ac": "Plan mode",
-  "77a9a3bbec28d8af": "build plan composer old",
-  "438e23863e7dd8c6": "Manage GitHub profiles",
-  "11c5c1735377ddd8": "Remote conversion failed",
-  "bcfe0f25cc9ac428": "The origin remote was not changed.",
-  "a4fd829992012dce": "GitHub remote converted to HTTPS",
-  "638a41afa5321655": "Convert origin to HTTPS",
-  "3db1c145d6a6690a": "Commit as @{login}",
-  "e9b50f3cf94640f2": "Plan review",
-  "6f938d5cbd13aeab": "Comments",
   "ea5976dc1ecb3c30": "Async",
   "11420837f7e77b92": "Agent can continue while you decide.",
-  "a13115f335aa7782": "Message could not be saved",
-  "8fc58751ff81f7bf": "Your draft is still available. Try again.",
-  "110c557ac5fce922": "{label} is slow to respond",
-  "2e5ea611691a8da1": "Still connected. Updates can arrive late.",
   "07a71ac9d4d3027a": "Pair a BK desktop app (device-bound)",
   "89b2590f62a3c550": "Valid for 2 hours instead of 5 minutes, and only the app that redeems it can use the session it creates. Other clients cannot redeem this link.",
-  "0827301b6e9cc6d0": "Starting mode",
-  "006f2c2416a56768": "Preview browser",
-  "9a91759f516057bc": "Toolyard",
-  "63972390c725d8e5": "Session callbacks",
-  "b18666e26fe9bae1": "Default group for new sessions",
-  "ec23f96ef110f40a": "Connect phone to local server",
-  "a1ff0b515eebe994": "Plan submission tool",
-  "e6e32d425bb5b942": "Native plan review",
-  "28dd3094984953bc": "Open a ready plan automatically",
-  "1455e3366a6078a5": "Agent views in chat",
-  "0b3608686be215c0": "Smart git button",
-  "eb62d5fe8ec97cfa": "Chat comments",
-  "1fee657074c98d9e": "Native pull request view",
-  "e681641adee733db": "Open links in the integrated browser",
-  "6099f0041022b639": "Ask before live artifacts run tools",
-  "abb301023f985444": "Session status summary",
-  "9af722d2da73a918": "{count, plural, one {{count} unread session} other {{count} unread sessions}}",
-  "07d00842ec081ed0": "{count, plural, one {{count} session running} other {{count} sessions running}}",
-  "b513708a11c708f1": "{count, plural, one {{count} unsettled session waiting on you} other {{count} unsettled sessions waiting on you}}",
-  "5770f3b632cbd556": "Connection interrupted. Syncing…",
-  "2590345b9b0af0e5": "{label} is slow to respond. Still connected.",
-  "ce20548c777c3816": "The backend didn't respond.",
   "d44260744c0e3abc": "Unread: finished since you last opened them",
   "33e30ea168ed958c": "Running: an agent is working",
   "b251f281ee641240": "Unsettled: idle and waiting on you",
-  "8c9da7ff46f4c69b": [
+  "0b67771b945e6003": [
     "Connecting ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "310d55310c67e44a": [
+  "16dd7e5c282e6457": [
     "Couldn't connect ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     }
-  ],
-  "5cb3a38d7ea42a58": "Clipboard API is unavailable while copying session context.",
-  "f8acfed8de5f5736": "Failed to copy session context to the clipboard.",
-  "3c95d73a740ec7a3": "Clipboard API is unavailable while copying project path.",
-  "b417a66d6d05d62f": "Failed to copy project path to the clipboard.",
-  "b78b4f482a61faf9": "Clipboard API is unavailable while copying personal T3 MCP token.",
-  "64c61026e6cafaa5": "Failed to copy personal T3 MCP token to the clipboard.",
-  "9eb9c409bc7dde17": "Clipboard API is unavailable while copying personal T3 MCP configuration.",
-  "1ad573fdbe44b72d": "Failed to copy personal T3 MCP configuration to the clipboard.",
-  "61f944e7fa70a582": "Clipboard API is unavailable while copying Toolyard identifier.",
-  "fa20f39a6dfa2761": "Failed to copy Toolyard identifier to the clipboard.",
-  "8ecfdf8b9b780af8": "Widen",
-  "32ff0d583290b660": "Narrow",
-  "bae2ec2de83b8e19": "Full screen",
-  "11b95160ab487b46": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    ": shown in side panel"
   ],
   "9bd31b8911a11607": "Bring back",
   "4aafe1baf113088a": "Слить стек",
@@ -16580,7 +16529,14 @@
   "90084d8fffa782d8": "Привязан вами",
   "d7ed527e069220cf": "Создан из этого треда",
   "8f6d43742110dd63": "Привязан агентом",
-  "a3d03da7c8b9912e": ["привязан", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "привязан",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Найден в стеке",
   "edd5611a96a67013": "Скрыт",
   "3d6039f3e56f6448": "Ожидание состояния хоста",
@@ -17000,6 +16956,8 @@
   "357990deea2bcf58": "Провайдеры агентов",
   "615119bd425385a3": "Настройте несекретную маршрутизацию. Заголовки доступны только для записи.",
   "ab5a2a5731282a75": "Отключить",
+  "923787baeffc90c7": "Clipboard API is unavailable while copying project path.",
+  "63dfeb1b570901f0": "Failed to copy project path to the clipboard.",
   "6a2ffa44596f88ca": "Личный",
   "ec1861cb511607a6": "Добавить аккаунт ChatGPT",
   "2586a4f199e1b2ab": "У каждого аккаунта свой экземпляр Codex и свой вход. Выберите другой аккаунт на странице входа.",
@@ -17315,7 +17273,12 @@
     [
       "count",
       "plural",
-      { "few": "секунды", "many": "секунд", "one": "секунда", "other": "секунды" }
+      {
+        "few": "секунды",
+        "many": "секунд",
+        "one": "секунда",
+        "other": "секунды"
+      }
     ]
   ],
   "ec045fc4902f8611": "Интервал проверки провайдеров",
@@ -17902,10 +17865,10 @@
   "1ef62094cb3f667b": "Не удалось выключить бэкенд",
   "5323bc0a3c5da090": "Не удалось удалить бэкенд.",
   "530b136a993dd25b": "Не удалось удалить бэкенд",
-  "8ddea165459c1f2a": [
-    "Удалить ",
+  "13e9846313062463": [
+    "Remove ",
     ["environment"],
-    " с этого устройства?\nЗдесь будут забыты его сопряжение, учётные данные и кешированные треды. Чтобы сохранить его, просто выключите."
+    " from this device?\nThis forgets its pairing, credentials, cached threads, and any unsent messages here. Switch it off instead to keep it saved."
   ],
   "9601411b66e0e2a4": "Отозвать доступ всех остальных клиентов?",
   "f9c7065f2fcf5c40": "Включить сетевой доступ",
@@ -18652,6 +18615,10 @@
     ]
   ],
   "fef2638aa5e797f4": "Показать ошибку полностью",
+  "6bab0ec45f7812bc": "Clipboard API is unavailable while copying personal T3 MCP token.",
+  "43c8de0a38c824c2": "Failed to copy personal T3 MCP token to the clipboard.",
+  "edf14a8431187e5f": "Clipboard API is unavailable while copying personal T3 MCP configuration.",
+  "3f8b51691020d033": "Failed to copy personal T3 MCP configuration to the clipboard.",
   "66900542779613c5": ["«", ["font"], "» не моноширинный"],
   "dda62607690bac8e": "Коду и терминалу нужен моноширинный шрифт, поэтому текущий шрифт сохранён.",
   "6a328224de0502b9": "по умолчанию",
@@ -18818,6 +18785,9 @@
   "7becdc6f3255bcdb": "Боковая панель: показать/скрыть",
   "a18ad75272919742": "Недавние треды: следующий",
   "ce5ca2a15e248983": "Недавние треды: предыдущий",
+  "60275112c35ea5cb": "Chat: Scroll Up One Page",
+  "8617ec1fc1369fb7": "Chat: Scroll Down One Page",
+  "f3dfb6184bf4ff6b": "Chat: Jump to Latest Message",
   "1f7a97cb2d7aeefd": "Навигация: назад",
   "c772c85d5f2f8eea": "Навигация: вперёд",
   "4cedf35251137750": "Терминал: показать/скрыть",
@@ -22291,6 +22261,8 @@
   "21e94917129d1ec8": "Добавлен",
   "3b7f35692d960ae2": "Не поддерживается",
   "954a6cf2ca4a8afd": "Добавить",
+  "faa3ef27e6e7ccde": "Clipboard API is unavailable while copying Toolyard identifier.",
+  "a1b57d7a7ccbed45": "Failed to copy Toolyard identifier to the clipboard.",
   "885c3f0f158e54e3": "Системный моноширинный",
   "fcb3d30a4941a9ff": "Сбросить шрифт интерфейса к значению по умолчанию",
   "cd06083d34011f56": "Всё, кроме блоков кода и терминала.",
@@ -22687,6 +22659,10 @@
   "bc8eac5a8919c85d": "Обслуживание",
   "65be55ab7a5695a0": "Эксперименты",
   "b9048fe222bb7936": "О приложении",
+  "2664385eb6bbe7ed": "Users",
+  "bd83badaf9e20294": "Project Access",
+  "93d381a92be3bda3": "Claude Account Access",
+  "375088e0216cb2a1": "BK Add-ons",
   "c9fdb65e43b1029c": "Голос",
   "b9bb3d505fb6423f": "Контроль версий и issue",
   "b5833e5aa46f8faa": "Общий доступ",
@@ -22709,6 +22685,7 @@
   "467875da50db85b7": "новый тред проект провайдер усилие рассуждений",
   "7faaa0f1c83fec5b": "резервный агент провайдер лимит исчерпан новые треды",
   "6d8e3d01a4c7a48f": "новый тред режим по умолчанию под контролем подтверждения автопринятие правок полный доступ",
+  "e51625dea61175a6": "Starting mode",
   "07b88f0e514ec75b": "Цветовая схема",
   "814fc53dfb629524": "оформление светлая тёмная системная тема",
   "8892e553d5365d77": "Темы",
@@ -22819,6 +22796,8 @@
   "4a235d1b7925d25e": "OTel OTLP телеметрия экспорт конечные точки логи трассировки метрики Grafana",
   "ed563ada609c0b4a": "логи трассировки процессы история ресурсов сбои спаны cpu память",
   "6d39b0ef101b8992": "отчёт ошибка проблема t3 команда отправить обратная связь агенты инструменты автоматически по моему запросу",
+  "d2fc7f216d9cea79": "Plan mode",
+  "ae9cf093751245e6": "build plan composer old",
   "5201b8c26ff58c79": "сочетания клавиш горячие клавиши команды привязки json",
   "fd99201d73f2bd1d": "окно захват снимок экрана",
   "e3a45cb8f4591ace": "Включать текст приложения",
@@ -22837,6 +22816,7 @@
   "d0a704131bf21945": "инструменты tools mcp сервер добавить изменить удалить войти выйти oauth шлюз коннектор токен отозвать",
   "152ac21fae301582": "импорт mcp серверы claude codex grok cursor kiro antigravity конфигурация",
   "9218dce2812c9f0d": "разрешить отключить включить открыть управлять предпросмотр инструменты сеансы переопределение проекта",
+  "080216bcb7953282": "Preview browser",
   "81aca3de1b2118ca": "хосты устройств ssh удалённый mac mini идентификатор ключ подключение eas expo облако simlock пул шлюз локальные симуляторы",
   "13af20be1cca2a7e": "Агенты могут использовать устройства",
   "6acc981c55b72099": "разрешить симулятор эмулятор ios android управлять инструменты сеансы",
@@ -22889,6 +22869,19 @@
   "c9830652a255727f": "подключения сервер бэкенд локальный удалённый доступ административные разрешения область ссылки сопряжения qr-код авторизованные клиенты сеансы отозвать конечная точка",
   "7a08bf5ecf7df3eb": "привязать другой компьютер vps агенты работают там передача код сопряжения",
   "e20f0878193be8ee": "добавить сопряжение бэкенд хост код ssh конфигурация агент туннель сохранённые t3 connect",
+  "dcbdebc1aa3ab565": "Toolyard",
+  "2b51ffdb1d4e920b": "Session callbacks",
+  "547f5737ec192c1a": "Default group for new sessions",
+  "198999ffd310e844": "Connect phone to local server",
+  "1a6b4ebb78a09b30": "Plan submission tool",
+  "5764269ec6a93bfc": "Native plan review",
+  "defbb74df356c59e": "Open a ready plan automatically",
+  "2d0a4c713048eb30": "Agent views in chat",
+  "1d4720daceabede9": "Smart git button",
+  "20287c117601d37e": "Chat comments",
+  "2ffe293e7fa9122e": "Native pull request view",
+  "a12c08d1a7bee2cf": "Open links in the integrated browser",
+  "533bfd76d66d4252": "Ask before live artifacts run tools",
   "4bfcc5874edbfbc4": "Балансировка нагрузки",
   "71d313d6073a3f20": "автоматически компьютер окружение ресурсы cpu память мощность предпочтение вес общие проекты",
   "27c0cd860622936f": "Общий доступ к пул-реквестам",
@@ -24518,6 +24511,13 @@
   "eeb1387135b7fac1": "Истекло время ожидания аутентифицированного сеанса после начальной загрузки.",
   "aee0d3fc14ca731a": "Введите токен сопряжения, чтобы продолжить.",
   "819c3ca502415a0b": "Локальное окружение отключено.",
+  "19600a099d4ce545": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": shown in side panel"
+  ],
   "79183ccad52902e4": "Ввод терминала",
   "44d5235a44eca3e1": "Прокрутка терминала",
   "b10c32722fb81062": ["Слайд ", ["number"]],
@@ -25383,8 +25383,21 @@
   "a0a40e4f3b7652dd": [["label"], ": записи"],
   "6bfbb7478e35f0f6": "словарь",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" через ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " через ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Не удалось вставить инструкции навыка. Выберите полный локальный файл навыка, доступный для чтения.",
   "c626556267b04869": "Продиктованный текст не отправлен. Сохраните ключи из исходного черновика в защищённом виде или удалите их и повторите отправку.",
@@ -25408,11 +25421,21 @@
     " в настройках контроля версий."
   ],
   "a21254b9f28477f8": ["Аккаунт ", ["label"], " для ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["По умолчанию (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "По умолчанию (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "По умолчанию",
   "9074ac3bf0bf490a": [
     "Этот вход больше не активен, поэтому ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " использует аккаунт по умолчанию."
   ],
   "4e1b110c75783939": "Сбросить переопределение",

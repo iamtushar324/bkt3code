@@ -1109,6 +1109,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       let toolName = "delegate_task";
       const open = Effect.fnUntraced(function* (scenario: string) {
         yield* sessions.set({
+          // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+          actorUserId: null,
+          upstreamServers: [],
           environmentId: EnvironmentId.make("test"),
           threadId: ThreadId.make(`thread-${scenario}`),
           providerSessionId: `provider-session-${scenario}`,
@@ -1426,6 +1429,48 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         start?.params as { readonly input?: ReadonlyArray<{ readonly text?: string }> }
       )?.input;
       assert.isTrue(input?.some((item) => item.text?.includes(prompt)) ?? false);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  // T3-CUSTOM(expbkt3): a steer whose sender identity was not delivered never reaches Codex.
+  it.effect("fails a steer instead of sending it when its sender identity is not injected", () =>
+    Effect.gen(function* () {
+      const identity = "CURRENT USER: no human sender for this message (automation).";
+      const release = yield* Deferred.make<void>();
+      const { harness, thread, controller } = yield* openCodexHarness({
+        scenario: "identity-steer-inject-fails",
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Deferred.await(release).pipe(
+              Effect.andThen(controller.completeTurn({ threadId, turnId, status: "completed" })),
+            ),
+          onRequest: (method, _params, _ctrl, fallback) =>
+            method === "thread/inject_items"
+              ? Effect.fail(codexRpcError(method, -32603, "inject failed"))
+              : fallback(),
+        },
+      });
+      const turn = yield* thread.startTurn("work");
+      yield* turn.awaitStarted();
+      const providerTurnId = yield* turn.providerTurnId;
+      if (providerTurnId === undefined) return assert.fail("no running turn");
+      const steered = yield* harness.session
+        .steerTurn({
+          threadId: turn.threadId,
+          runId: turn.runId,
+          providerThread: thread.currentProviderThread(),
+          providerTurnId,
+          message: {
+            ...AdapterHarness.turnMessage("scheduled check"),
+            senderIdentity: identity,
+          },
+        })
+        .pipe(Effect.result);
+      yield* Deferred.succeed(release, undefined);
+      assert.equal(steered._tag, "Failure");
+      const methods = controller.requests().map((request) => request.method);
+      assert.include(methods, "thread/inject_items");
+      assert.notInclude(methods, "turn/steer");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
@@ -1749,6 +1794,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     Effect.gen(function* () {
       const scenario = "launch-mcp-servers";
       yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("environment-codex-mcp"),
         threadId: ThreadId.make(`thread-${scenario}`),
         providerSessionId: `provider-session-${scenario}`,
@@ -1859,16 +1907,16 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.deepEqual(config["mcp_servers.t3-code"], {
         url: "http://127.0.0.1:43123/mcp",
         tool_timeout_sec: 3_900,
-        http_headers: { Authorization: "Bearer secret-codex-token" },
+        // T3-CUSTOM(expbkt3): preserve secret-free process arguments.
+        bearer_token_env_var: "T3_MCP_BEARER_TOKEN",
         disabled_tools: ["t3_thread_wait", "delegate_task"],
       });
       assert.deepEqual(config["mcp_servers.t3-code-direct"], {
         url: "http://127.0.0.1:43123/mcp",
         tool_timeout_sec: 3_900,
-        http_headers: {
-          Authorization: "Bearer secret-codex-token",
-          "t3-direct-tools": "1",
-        },
+        // T3-CUSTOM(expbkt3): preserve secret-free process arguments.
+        bearer_token_env_var: "T3_MCP_BEARER_TOKEN",
+        http_headers: { "t3-direct-tools": "1" },
         enabled_tools: ["t3_thread_wait", "delegate_task"],
         omit_tools_from: ["code_mode", "deferred"],
       });
@@ -2500,6 +2548,9 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
           },
         });
         yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+          actorUserId: null,
+          upstreamServers: [],
           environmentId: EnvironmentId.make("test"),
           threadId: thread.threadId,
           providerSessionId: "context-session",
@@ -6752,6 +6803,9 @@ describe("CodexAdapter native goals", () => {
           },
         });
         yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+          actorUserId: null,
+          upstreamServers: [],
           environmentId: EnvironmentId.make("test"),
           threadId: thread.threadId,
           providerSessionId: "wake-session",

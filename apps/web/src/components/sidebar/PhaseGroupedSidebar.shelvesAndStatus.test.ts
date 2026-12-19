@@ -4,7 +4,10 @@ import { ProviderInstanceId, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
-import { resolveSidebarThreadStatus } from "../Sidebar.logic";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatusInput,
+} from "@t3tools/client-runtime/state/thread-status";
 import {
   formatPhaseSidebarWorkingDuration,
   resolvePhaseSidebarShelfRows,
@@ -16,6 +19,9 @@ interface FakeRow {
 }
 const rows: ReadonlyArray<FakeRow> = ["a", "b", "c", "d"].map((key) => ({ key }));
 const keyOf = (row: FakeRow) => row.key;
+// Upstream's sidebar row status now lives in client-runtime's thread-status module.
+const resolveSidebarThreadStatus = (thread: object) =>
+  resolveThreadListStatus(thread as ThreadListStatusInput);
 
 describe("resolvePhaseSidebarShelfRows", () => {
   it("renders no rows in a collapsed shelf, even the open thread's", () => {

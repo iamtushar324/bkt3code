@@ -1372,6 +1372,9 @@ it.live("a stalled upload does not block another thread's accepted move", () =>
           yield* until(a.orchestrator, id, (p) => p.runs.some((run) => run.status === "running"));
           yield* a.handoff.propose(
             {
+              // T3-CUSTOM(expbkt3): fork scope fields.
+              principal: "provider-session",
+              actorUserId: null,
               environmentId: laptop.environmentId,
               requestNamespace: id,
               thread: {
@@ -1453,6 +1456,9 @@ it.live(
         // The agent only asks, with a card in its turn; the user answers it in a client.
         const askToMove = a.handoff.propose(
           {
+            // T3-CUSTOM(expbkt3): fork scope fields.
+            principal: "provider-session",
+            actorUserId: null,
             environmentId: laptop.environmentId,
             requestNamespace: "test",
             thread: {
@@ -1699,6 +1705,9 @@ it.live("a move accepted while startup recovery runs departs when its turn ends"
       );
       yield* a.handoff.propose(
         {
+          // T3-CUSTOM(expbkt3): fork scope fields.
+          principal: "provider-session",
+          actorUserId: null,
           environmentId: laptop.environmentId,
           requestNamespace: "test",
           thread: {
@@ -1788,6 +1797,9 @@ it.live("an agent's accepted move that then fails does not read as accepted", ()
       );
       yield* a.handoff.propose(
         {
+          // T3-CUSTOM(expbkt3): fork scope fields.
+          principal: "provider-session",
+          actorUserId: null,
           environmentId: laptop.environmentId,
           requestNamespace: "test",
           thread: {

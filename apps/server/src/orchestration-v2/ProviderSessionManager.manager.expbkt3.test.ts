@@ -26,15 +26,15 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { isActiveExternalGrant } from "../mcp/UserMcpProfileStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2,
-  type ProviderAdapterV2Event,
+  type ProviderAdapter,
+  type ProviderAdapterEvent,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
@@ -77,7 +77,7 @@ function fixture(provider = "codex") {
     inspectionUnavailable: false,
     pendingPrompt: false,
     pendingWork: false,
-    events: undefined as Queue.Queue<ProviderAdapterV2Event, Cause.Done> | undefined,
+    events: undefined as Queue.Queue<ProviderAdapterEvent, Cause.Done> | undefined,
   };
   const issued: McpSessionRegistry.McpCredentialRequest[] = [];
   const thread = {
@@ -102,15 +102,15 @@ function fixture(provider = "codex") {
   vi.mocked(isActiveExternalGrant).mockImplementation((user, hash) =>
     Effect.succeed(state.grantActive && user === actor && hash === "original-grant"),
   );
-  const adapter: ProviderAdapterV2["Service"] = {
+  const adapter: ProviderAdapter["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
         state.opened++;
-        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
         state.events = events;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -130,7 +130,7 @@ function fixture(provider = "codex") {
             status: "ready" as const,
             cwd: "/tmp",
             model: "test",
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
             createdAt: now,
             updatedAt: now,
             lastError: null,

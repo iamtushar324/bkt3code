@@ -1883,10 +1883,8 @@ function codexThreadRuntimeParams(input: {
           // keeps polling it. A second, direct-only registration makes it a plain tool call.
           [`mcp_servers.${CODEX_T3_DIRECT_MCP_SERVER}`]: {
             ...t3Server,
-            http_headers: {
-              ...t3Server.http_headers,
-              [McpProviderSession.MCP_DIRECT_TOOLS_HEADER]: "1",
-            },
+            // T3-CUSTOM(expbkt3): the bearer comes from the env var, so only the direct header.
+            http_headers: { [McpProviderSession.MCP_DIRECT_TOOLS_HEADER]: "1" },
             enabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,
             omit_tools_from: ["code_mode", "deferred"],
           },

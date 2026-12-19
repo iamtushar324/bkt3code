@@ -47,7 +47,7 @@ export class SenderIdentityRequiredError extends Schema.TaggedError<SenderIdenti
 }
 
 export interface PreparedSenderIdentity {
-  readonly message: ProviderAdapter.ProviderAdapterV2TurnMessage;
+  readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
   /** Set when this message delivers its sender to the model. */
   readonly delivers?: string;
   readonly rejected: boolean;
@@ -58,7 +58,7 @@ export interface PreparedSenderIdentity {
  * block this provider thread last received through the message text.
  */
 export function prepareSenderIdentity(input: {
-  readonly message: ProviderAdapter.ProviderAdapterV2TurnMessage;
+  readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
   readonly driver: ProviderDriverKind;
   readonly identity: string | undefined;
   readonly sender: string;
@@ -82,13 +82,13 @@ export function prepareSenderIdentity(input: {
 
 /** Wraps a runtime's `startTurn` and `steerTurn` with the identity of each message. */
 export function withSenderIdentityRuntime(
-  runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+  runtime: ProviderAdapter.ProviderAdapterSessionRuntime,
   executionOptions: ProviderSessionExecutionOptions,
   identityService: Option.Option<SessionIdentityEnvironmentService["Service"]>,
-): Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "startTurn" | "steerTurn"> {
+): Pick<ProviderAdapter.ProviderAdapterSessionRuntime, "startTurn" | "steerTurn"> {
   const lastDelivered = new Map<string, string>();
   const prepare = Effect.fn("SenderIdentity.prepare")(function* (
-    message: ProviderAdapter.ProviderAdapterV2TurnMessage,
+    message: ProviderAdapter.ProviderAdapterTurnMessage,
     providerThreadId: string,
   ) {
     if (Option.isNone(identityService)) return { message, rejected: false };

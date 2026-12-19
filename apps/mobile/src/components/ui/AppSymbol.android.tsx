@@ -168,7 +168,6 @@ import IconCurrencyDollar from "@tabler/icons-react-native/IconCurrencyDollar";
 import IconListDetails from "@tabler/icons-react-native/IconListDetails";
 import IconMessageExclamation from "@tabler/icons-react-native/IconMessageExclamation";
 import IconPackage from "@tabler/icons-react-native/IconPackage";
-import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconSend from "@tabler/icons-react-native/IconSend";
 // T3-CUSTOM(expbkt3): END
 import type { AndroidSymbol, SFSymbol, SymbolViewProps } from "expo-symbols";

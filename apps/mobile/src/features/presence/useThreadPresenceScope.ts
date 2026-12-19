@@ -8,26 +8,18 @@
  * The app stops reporting altogether when backgrounded, which the server
  * surfaces as a caveat rather than as "away".
  */
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect } from "react";
 
-import { retainMobileBackgroundScope } from "../../connection/background-activity-scopes";
-
-/** Retains the thread scope for as long as both ids are known. */
-export function retainMobileThreadPresence(
-  environmentId: EnvironmentId | null,
-  threadId: string | null,
-): () => void {
-  if (environmentId === null || threadId === null || threadId.length === 0) return () => {};
-  return retainMobileBackgroundScope(environmentId, {
-    type: "thread",
-    threadId: ThreadId.make(threadId),
-  });
-}
+import { retainScope } from "../../connection/background-activity";
+import { retainThreadPresence } from "./threadPresence";
 
 export function useThreadPresenceScope(
   environmentId: EnvironmentId | null,
   threadId: string | null,
 ): void {
-  useEffect(() => retainMobileThreadPresence(environmentId, threadId), [environmentId, threadId]);
+  useEffect(
+    () => retainThreadPresence(retainScope, environmentId, threadId),
+    [environmentId, threadId],
+  );
 }

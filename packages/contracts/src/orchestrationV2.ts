@@ -2859,6 +2859,12 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
 
 export const OrchestrationV2ThreadShellPatch = Schema.Struct({
+  // T3-CUSTOM(expbkt3): BEGIN — fork thread fields change through sparse patches too;
+  // a patch schema without them would strip them on decode.
+  ...ForkThreadMetadataFields,
+  hasPendingAsyncUserInput: Schema.optionalKey(Schema.Boolean),
+  activeSubagentCount: OrchestrationV2ThreadShell.fields.activeSubagentCount,
+  // T3-CUSTOM(expbkt3): END
   createdBy: Schema.optionalKey(OrchestrationV2ThreadShell.fields.createdBy),
   creationSource: Schema.optionalKey(OrchestrationV2ThreadShell.fields.creationSource),
   projectId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.projectId),

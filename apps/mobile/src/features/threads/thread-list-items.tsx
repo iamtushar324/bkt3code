@@ -265,6 +265,13 @@ const DONE_STATUS_LABEL: StatusLabel = {
   className: "text-adaptive-emerald-700-300",
   iconTintClassName: "accent-adaptive-emerald-700-300",
 };
+// T3-CUSTOM(expbkt3): async questions do not imply a blocked provider run.
+const ASYNC_QUESTION_STATUS_LABEL: StatusLabel = {
+  label: msg({ context: "thread status, async question" })`Question`,
+  icon: "questionmark.bubble",
+  className: "text-foreground-muted",
+  iconTintClassName: "accent-foreground-muted",
+};
 
 // DM Sans has no tabular figures, so a ticking timer in it reflows the row every second.
 const TABULAR_DURATION_STYLE = {
@@ -398,6 +405,14 @@ const CARD_MENU_ACTIONS: UnresolvedMenuAction[] = [
     attributes: { destructive: true },
   },
 ];
+
+// T3-CUSTOM(expbkt3): member tagging, on every variant so it never depends on
+// the experimental sidebar being enabled.
+const PEOPLE_MENU_ACTION: UnresolvedMenuAction = {
+  id: "people",
+  title: msg({ context: "menu action, tag thread members" })`People`,
+  image: "person.2",
+};
 
 const SLIM_MENU_ACTIONS: UnresolvedMenuAction[] = [
   {
@@ -1097,6 +1112,9 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
   const gt = useGT();
   const m = useMessages();
   const isDraft = pendingTask.kind === "draft";
+  // T3-CUSTOM(expbkt3): rejected queued work stays visible as attention.
+  const pendingTaskFailed =
+    pendingTask.kind === "pending" && pendingTask.message.deliveryState === "failed";
   const deleteLabel = isDraft
     ? gt({ context: "verb, thread action" })`Discard`
     : gt({ context: "verb, thread action" })`Delete`;
@@ -1199,6 +1217,13 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
         <T>Draft</T>
       </Text>
     </View>
+  ) : /* T3-CUSTOM(expbkt3): retain failed queued work as attention. */
+  pendingTaskFailed ? (
+    <View className="flex-row items-center gap-1" style={{ minHeight: metrics.titleLineHeight }}>
+      <Text className="text-xs text-adaptive-red-700-300">
+        <T context="queued task status">Failed</T>
+      </Text>
+    </View>
   ) : undefined;
   const rowContent = (
     <ThreadRowLines
@@ -1206,7 +1231,8 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       layout={rowLayout}
       status={draftStatus}
       belowTitle={
-        !isDraft ? (
+        // T3-CUSTOM(expbkt3): a failed task shows Failed instead of the reconnect note.
+        !isDraft && !pendingTaskFailed ? (
           <Text
             className={cn(
               "text-xs",
@@ -1453,11 +1479,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ids.has(thread.environmentId),
   );
   const syncing = !props.preview && liveSyncing;
-  const statusEntry = threadRowStatusLabel(status, {
-    goalActive: thread.goal?.status === "active",
-    // A completion read from rows that are still checking in can be old news.
-    unread: isUnread && !syncing,
-  });
+  // T3-CUSTOM(expbkt3): an async question shows a neutral Question status.
+  const statusEntry = thread.hasPendingAsyncUserInput
+    ? ASYNC_QUESTION_STATUS_LABEL
+    : threadRowStatusLabel(status, {
+        goalActive: thread.goal?.status === "active",
+        // A completion read from rows that are still checking in can be old news.
+        unread: isUnread && !syncing,
+      });
   const statusLabel = statusEntry && {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
@@ -1762,6 +1791,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       title: m(action.title),
     });
     const quickTail: MenuAction[] = [
+      // T3-CUSTOM(expbkt3): member tagging, on every menu variant.
+      localized(PEOPLE_MENU_ACTION),
       ...(onStartMultiSelect
         ? [
             {
@@ -1929,6 +1960,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "select") {
         onStartMultiSelect?.(thread);
         return;
+      }
+      // T3-CUSTOM(expbkt3): the People action opens the members sheet.
+      if (nativeEvent.event === "people") {
+        navigation.navigate("ThreadMembers", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
       }
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
       if (nativeEvent.event === "group:new") addThreadToNewGroup(thread, m);

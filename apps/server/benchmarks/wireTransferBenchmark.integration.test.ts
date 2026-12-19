@@ -1005,7 +1005,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
               }),
               Ws.layerVcsStatusAndWorkspaceWsRpc,
               Ws.layerTerminalWsRpc,
-            ),
+              // T3-CUSTOM(expbkt3): groups built alone need an explicit access state.
+            ).pipe(Layer.provide(Ws.layerForkWsAccessUnrestricted)),
           ),
         ),
       );

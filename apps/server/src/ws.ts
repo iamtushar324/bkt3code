@@ -43,6 +43,9 @@ import { githubSshRemoteToHttps } from "./sourceControl/GitHubRemoteUrl.ts";
 // Client connection metadata, and what the web-UI bridge passes to makeAuthenticatedWsRpcHandlerLayer.
 import type { OrchestrationClientOrigin } from "@t3tools/contracts";
 import type * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
+// Isolation for RPCs upstream added after the fork's base.
+import { filterVisibleHomeWidgets, requireVisibleHomeWidget } from "./homeWidgetAccess.expbkt3.ts";
+import { ThreadHandoffError } from "@t3tools/contracts";
 // T3-CUSTOM(expbkt3): END
 // T3-CUSTOM(expbkt3): access-denied secret and feedback answers report a missing request.
 import { AgentFeedbackRequestError, SecretRequestError } from "@t3tools/contracts";
@@ -2271,8 +2274,9 @@ export const runGitStackedActionStream = (
   );
 
 // T3-CUSTOM(expbkt3): BEGIN — per-connection access state for the native RPC groups upstream
-// extracted from layerWsRpc. layerWsRpc provides each connection's state; the default is the
-// unrestricted operator, which only a test that builds one group alone relies on.
+// extracted from layerWsRpc. layerWsRpc provides each connection's state. A group built without
+// it fails closed: every handler dies. Tests and benchmarks opt in with
+// layerForkWsAccessUnrestricted.
 interface ForkWsAccessShape {
   readonly actorUserId: UserId | null;
   /** Replaces each handler this session's scopes may not call (the MCP web-UI bridge path). */
@@ -2305,18 +2309,46 @@ interface ForkWsAccessShape {
     stream: Stream.Stream<A, E, R>,
   ) => Stream.Stream<A, E | SourceControlProfileError, R>;
 }
+const forkWsAccessMissing = () =>
+  new Error("ForkWsAccess was not provided, so this connection has no access state.");
+const denyEveryHandler = <H extends object>(group: H): H => ({
+  ...group,
+  ...Object.fromEntries(
+    Object.keys(group).map((method) => {
+      const rpc = WsRpcGroup.requests.get(method);
+      const stream = rpc !== undefined && RpcSchema.isStreamSchema(rpc.successSchema);
+      return [
+        method,
+        () => (stream ? Stream.die(forkWsAccessMissing()) : Effect.die(forkWsAccessMissing())),
+      ] as const;
+    }),
+  ),
+});
 const ForkWsAccess = Context.Reference<ForkWsAccessShape>("t3/fork/ws/ForkWsAccess", {
   defaultValue: () => ({
     actorUserId: null,
-    scopeCheck: (group) => group,
-    requireThreadAccess: () => Effect.void,
-    visibleShellThreads: (threads) => threads,
-    authorizeNativeCommand: () => Effect.void,
-    withNativeActor: (effect) => effect,
-    withThreadActionLock: (_threadId, effect) => effect,
-    withThreadSourceControlEnvironment: (input) => Effect.succeed(input),
-    withThreadSourceControlStream: (_threadId, stream) => stream,
+    scopeCheck: denyEveryHandler,
+    requireThreadAccess: () => Effect.die(forkWsAccessMissing()),
+    visibleShellThreads: () => [],
+    authorizeNativeCommand: () => Effect.die(forkWsAccessMissing()),
+    withNativeActor: (effect) => Effect.andThen(Effect.die(forkWsAccessMissing()), effect),
+    withThreadActionLock: (_threadId, effect) =>
+      Effect.andThen(Effect.die(forkWsAccessMissing()), effect),
+    withThreadSourceControlEnvironment: () => Effect.die(forkWsAccessMissing()),
+    withThreadSourceControlStream: () => Stream.die(forkWsAccessMissing()),
   }),
+});
+/** The unrestricted operator, for tests and benchmarks that build one handler group alone. */
+export const layerForkWsAccessUnrestricted = Layer.succeed(ForkWsAccess, {
+  actorUserId: null,
+  scopeCheck: (group) => group,
+  requireThreadAccess: () => Effect.void,
+  visibleShellThreads: (threads) => threads,
+  authorizeNativeCommand: () => Effect.void,
+  withNativeActor: (effect) => effect,
+  withThreadActionLock: (_threadId, effect) => effect,
+  withThreadSourceControlEnvironment: (input) => Effect.succeed(input),
+  withThreadSourceControlStream: (_threadId, stream) => stream,
 });
 // T3-CUSTOM(expbkt3): END
 
@@ -3463,15 +3495,17 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
           ThreadId.make(input.threadId),
           prepareTerminalLaunch(input).pipe(
             Effect.flatMap((launch) =>
-              forkAccess.withThreadSourceControlEnvironment(launch.input).pipe(
-                Effect.flatMap((resolvedInput) =>
-                  terminalManager
-                    .open(resolvedInput)
-                    .pipe(
-                      Effect.provideService(TerminalManager.TerminalCwdRecovery, launch.recover),
-                    ),
+              forkAccess
+                .withThreadSourceControlEnvironment(launch.input)
+                .pipe(
+                  Effect.flatMap((resolvedInput) =>
+                    terminalManager
+                      .open(resolvedInput)
+                      .pipe(
+                        Effect.provideService(TerminalManager.TerminalCwdRecovery, launch.recover),
+                      ),
+                  ),
                 ),
-              ),
             ),
           ),
         ),
@@ -3482,15 +3516,20 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
             ThreadId.make(input.threadId),
             prepareTerminalLaunch(input).pipe(
               Effect.flatMap((launch) =>
-                forkAccess.withThreadSourceControlEnvironment(launch.input).pipe(
-                  Effect.map((resolvedInput) =>
-                    terminalManager
-                      .attachOutputStream(resolvedInput, terminalViewerId(metadata))
-                      .pipe(
-                        Stream.provideService(TerminalManager.TerminalCwdRecovery, launch.recover),
-                      ),
+                forkAccess
+                  .withThreadSourceControlEnvironment(launch.input)
+                  .pipe(
+                    Effect.map((resolvedInput) =>
+                      terminalManager
+                        .attachOutputStream(resolvedInput, terminalViewerId(metadata))
+                        .pipe(
+                          Stream.provideService(
+                            TerminalManager.TerminalCwdRecovery,
+                            launch.recover,
+                          ),
+                        ),
+                    ),
                   ),
-                ),
               ),
             ),
           ),
@@ -3670,8 +3709,7 @@ const layerWsRpc = (
       const acpRegistryRuntimeCoordinator =
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
       const acpRegistrySessions = yield* AcpRegistrySessions.AcpRegistrySessions;
-      const providerMaintenanceRunner =
-        yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
+      const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
       const providerAuth = yield* ProviderAuthService.ProviderAuthService;
       const providerInstallation = yield* ProviderInstallation.ProviderInstallation;
       const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
@@ -3723,10 +3761,7 @@ const layerWsRpc = (
       const sourceControlSignIn = yield* SourceControlSignIn.SourceControlSignIn;
       const withPullRequestViewer = pullRequests.withRoutingCredential;
       // The panel's reads for a pull request the user opened go out during a rate-limit pause.
-      const openedPullRequestRead = Effect.provideService(
-        SourceControlRateLimit.Interactive,
-        true,
-      );
+      const openedPullRequestRead = Effect.provideService(SourceControlRateLimit.Interactive, true);
       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
       const triage = yield* TriageService.TriageService;
       const hostResources = yield* HostResources.HostResources;
@@ -4041,6 +4076,52 @@ const layerWsRpc = (
                 issues.list({ ...input, visibleProjectIds: projectIds }),
               ),
             );
+      // RPCs upstream added after the fork's base. Thread-scoped calls keep to the caller's
+      // threads; environment-wide credentials and host config stay with admins and operators.
+      const mayAccessThread = (threadId: ThreadId) =>
+        actorUserId === null
+          ? Effect.succeed(true)
+          : accessControl
+              .canAccessThread(actorUserId, threadId)
+              .pipe(Effect.orElseSucceed(() => false));
+      const requireThreadAccessAs = (
+        threadId: ThreadId,
+        requiredScope: "orchestration:read" | "orchestration:operate",
+      ) =>
+        requireThreadAccess(threadId).pipe(
+          Effect.mapError(
+            () =>
+              new EnvironmentAuthorizationError({ message: "Thread not found.", requiredScope }),
+          ),
+        );
+      const requireHandoffThreadAccess = (threadId: ThreadId) =>
+        requireThreadAccess(threadId).pipe(
+          Effect.mapError(
+            () => new ThreadHandoffError({ reason: "not_found", message: "Thread not found." }),
+          ),
+        );
+      const widgetThreadAccess = workflowsAllowed ? null : mayAccessThread;
+      // The project a workspace move changes: a project target, or the thread's own project
+      // when re-rooting it, which detaches that project's other threads.
+      const moveWorkspaceProjectId = (
+        input: Parameters<typeof threadWorkspace.moveWorkspace>[0],
+      ): Effect.Effect<ProjectId | null, EnvironmentAuthorizationError> =>
+        input.target.type === "project"
+          ? Effect.succeed(input.target.projectId)
+          : input.target.type === "project-directory"
+            ? threadManagement.getThreadShell(input.threadId).pipe(
+                Effect.map((shell) => shell?.projectId ?? null),
+                Effect.mapError(
+                  () =>
+                    new EnvironmentAuthorizationError({
+                      message: "Thread not found.",
+                      requiredScope: "orchestration:operate",
+                    }),
+                ),
+              )
+            : Effect.succeed(null);
+      const mcpGatewayAdminMessage =
+        "MCP gateway sign-ins are shared by every agent here, so administrators manage them.";
       // T3-CUSTOM(expbkt3): END
       const mutateProject = Effect.fn("ws.projects.mutate")(function* (mutation: ProjectMutation) {
         yield* authorizeNativeCommand(mutation); // T3-CUSTOM(expbkt3)
@@ -4856,15 +4937,22 @@ const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.setEnabled(input)),
           ),
-        [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
+        // T3-CUSTOM(expbkt3): BEGIN members see and change only widgets of threads they can access.
+        [WS_METHODS.homeWidgetsSubscribe]: (_input) =>
+          homeWidgets
+            .subscribeList()
+            .pipe(Stream.mapEffect((list) => filterVisibleHomeWidgets(list, widgetThreadAccess))),
         [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
           Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
+            Effect.andThen(requireVisibleHomeWidget(homeWidgets, input.id, widgetThreadAccess)),
             Effect.andThen(homeWidgets.applyEdits(input)),
           ),
         [WS_METHODS.homeWidgetsDelete]: (input) =>
           Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
+            Effect.andThen(requireVisibleHomeWidget(homeWidgets, input.id, widgetThreadAccess)),
             Effect.andThen(homeWidgets.delete(input.id)),
           ),
+        // T3-CUSTOM(expbkt3): END
         [WS_METHODS.scheduledTasksDelete]: (input) =>
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.delete(input)),
@@ -5078,11 +5166,20 @@ const layerWsRpc = (
         // T3-CUSTOM(expbkt3): END
         [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
         [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-        [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
+        // T3-CUSTOM(expbkt3): BEGIN a project's own servers need project access; a gateway
+        // sign-in is one token every agent here uses, so only admins and operators change it.
+        [WS_METHODS.mcpGatewayServers]: (input) =>
+          input.projectId === undefined
+            ? mcpSignIn.gatewayServers(input)
+            : withProjectAccess(input.projectId, mcpSignIn.gatewayServers(input)),
         [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
-        [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
-        [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
-        [WS_METHODS.mcpGatewaySignOut]: (input) => mcpSignIn.gatewaySignOut(input),
+        [WS_METHODS.mcpGatewaySignInStart]: (input) =>
+          withAdminAccess(mcpGatewayAdminMessage, mcpSignIn.gatewaySignInStart(input)),
+        [WS_METHODS.mcpGatewaySignInComplete]: (input) =>
+          withAdminAccess(mcpGatewayAdminMessage, mcpSignIn.gatewaySignInComplete(input)),
+        [WS_METHODS.mcpGatewaySignOut]: (input) =>
+          withAdminAccess(mcpGatewayAdminMessage, mcpSignIn.gatewaySignOut(input)),
+        // T3-CUSTOM(expbkt3): END
         [WS_METHODS.providerUploadFeedback]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(
@@ -5225,8 +5322,15 @@ const layerWsRpc = (
             // T3-CUSTOM(expbkt3)
             Effect.andThen(withAdminAccess(peerAdminMessage, peerLinkRequests.answer(input))),
           ),
-        [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
+        // T3-CUSTOM(expbkt3): agents' config files belong to the host operator; members see none.
+        [WS_METHODS.toolsAgentMcpServers]: () =>
+          workflowsAllowed ? agentMcpServers.list : Effect.succeed({ servers: [] }),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
+          // T3-CUSTOM(expbkt3): a thread's tools need thread access, a project's project access.
+          if (input.threadId !== undefined)
+            yield* requireThreadAccessAs(input.threadId, "orchestration:read");
+          else if (input.projectId !== undefined)
+            yield* withProjectAccess(input.projectId, Effect.void);
           const thread =
             input.threadId === undefined
               ? undefined
@@ -5274,24 +5378,33 @@ const layerWsRpc = (
             cwd,
           });
         }),
+        // T3-CUSTOM(expbkt3): BEGIN a move needs thread access. Moving or adopting goes through a
+        // linked environment's credential, so like other link work it is for admins and operators.
         [WS_METHODS.threadHandoffOptions]: ({ threadId }) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(
+            Effect.andThen(requireHandoffThreadAccess(threadId)),
             Effect.andThen(threadHandoff.options(threadId)),
+            Effect.map((result) => (workflowsAllowed ? result : { ...result, options: [] })),
           ),
         [WS_METHODS.threadHandoffStart]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
-            Effect.andThen(threadHandoff.start(input)),
+            Effect.andThen(requireHandoffThreadAccess(input.threadId)),
+            Effect.andThen(withAdminAccess(peerAdminMessage, threadHandoff.start(input))),
           ),
         [WS_METHODS.threadHandoffAdopt]: ({ threadId }) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(
-            Effect.andThen(threadHandoff.adopt(threadId)),
+            Effect.andThen(requireHandoffThreadAccess(threadId)),
+            Effect.andThen(withAdminAccess(peerAdminMessage, threadHandoff.adopt(threadId))),
             Effect.as({}),
           ),
+        // Declining a move card or clearing a failed move only needs thread access.
         [WS_METHODS.threadHandoffCancel]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+            Effect.andThen(requireHandoffThreadAccess(input.threadId)),
             Effect.andThen(threadHandoff.cancel(input)),
             Effect.as({}),
           ),
+        // T3-CUSTOM(expbkt3): END
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
         [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
@@ -5311,30 +5424,29 @@ const layerWsRpc = (
         [WS_METHODS.serverSignalProcess]: (input) => processDiagnostics.signal(input),
         [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,
         [WS_METHODS.cloudInstallRelayClient]: (_input) =>
-          Stream.callback<RelayClientInstallProgressEvent, RelayClientInstallFailedError>(
-            (queue) =>
-              relayClient
-                .installWithProgress((event) => Queue.offer(queue, event).pipe(Effect.asVoid))
-                .pipe(
-                  Effect.flatMap((status) =>
-                    Queue.offer(queue, {
-                      type: "complete",
-                      status,
-                    }),
-                  ),
-                  Effect.catchTags({
-                    RelayClientInstallError: (error) =>
-                      Queue.fail(
-                        queue,
-                        new RelayClientInstallFailedError({
-                          reason: error.reason,
-                          message: error.message,
-                        }),
-                      ),
+          Stream.callback<RelayClientInstallProgressEvent, RelayClientInstallFailedError>((queue) =>
+            relayClient
+              .installWithProgress((event) => Queue.offer(queue, event).pipe(Effect.asVoid))
+              .pipe(
+                Effect.flatMap((status) =>
+                  Queue.offer(queue, {
+                    type: "complete",
+                    status,
                   }),
-                  Effect.andThen(Queue.end(queue)),
-                  Effect.forkScoped,
                 ),
+                Effect.catchTags({
+                  RelayClientInstallError: (error) =>
+                    Queue.fail(
+                      queue,
+                      new RelayClientInstallFailedError({
+                        reason: error.reason,
+                        message: error.message,
+                      }),
+                    ),
+                }),
+                Effect.andThen(Queue.end(queue)),
+                Effect.forkScoped,
+              ),
           ),
         [WS_METHODS.pullRequestsList]: (input) => pullRequests.list(input),
         [WS_METHODS.pullRequestsListStats]: (input) => pullRequests.listStats(input),
@@ -5364,7 +5476,11 @@ const layerWsRpc = (
         [WS_METHODS.pullRequestsActivity]: (input) =>
           withPullRequestViewer(input, openedPullRequestRead(pullRequests.activity(input))),
         [WS_METHODS.pullRequestsArtifacts]: (input) =>
-          withPullRequestViewer(input, pullRequests.artifacts(input)).pipe(
+          // T3-CUSTOM(expbkt3): CI reports are project content, so they need project access.
+          withProjectAccess(
+            input.projectId,
+            withPullRequestViewer(input, pullRequests.artifacts(input)),
+          ).pipe(
             Effect.map(({ items, hasNextPage }) => {
               const requested = input.html;
               if (requested) {
@@ -5541,20 +5657,28 @@ const layerWsRpc = (
             .createNamedProject(input)
             .pipe(
               Effect.mapError(
-                (cause) =>
-                  new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
               ),
             ),
         [WS_METHODS.threadsMoveWorkspace]: (input) =>
-          // T3-CUSTOM(expbkt3): moving a thread's workspace needs thread access.
-          requireThreadAccess(input.threadId)
-            .pipe(
-              Effect.andThen(threadWorkspace.moveWorkspace(input)),
-              Effect.mapError(
-                (cause) =>
-                  new OrchestrationDispatchCommandError({ message: cause.message, cause }),
-              ),
+          // T3-CUSTOM(expbkt3): moving needs thread access. A project target, or re-rooting the
+          // thread's own project (which detaches its other threads), also needs that project.
+          requireThreadAccessAs(input.threadId, "orchestration:operate").pipe(
+            Effect.andThen(moveWorkspaceProjectId(input)),
+            Effect.flatMap((projectId) =>
+              projectId === null ? Effect.void : withProjectAccess(projectId, Effect.void),
             ),
+            Effect.andThen(
+              threadWorkspace
+                .moveWorkspace(input)
+                .pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                  ),
+                ),
+            ),
+          ),
         [WS_METHODS.projectsCreateFromThread]: (input) =>
           threadWorkspace
             // T3-CUSTOM(expbkt3): promotion moves threads, so each one needs this user's access.
@@ -5573,14 +5697,11 @@ const layerWsRpc = (
             })
             .pipe(
               Effect.mapError(
-                (cause) =>
-                  new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
               ),
             ),
         [WS_METHODS.projectCloneCancel]: (input) =>
-          projectCloneTracker
-            .cancel(input.projectId)
-            .pipe(Effect.map((applied) => ({ applied }))),
+          projectCloneTracker.cancel(input.projectId).pipe(Effect.map((applied) => ({ applied }))),
         [WS_METHODS.projectCloneRetry]: (input) =>
           projectCloneTracker.retry(input.projectId).pipe(Effect.map((applied) => ({ applied }))),
         [WS_METHODS.subscribeProjectClones]: () => projectCloneTracker.stream,
@@ -5840,11 +5961,19 @@ const layerWsRpc = (
             Effect.andThen(vcsStatusBroadcaster.refreshBranchStatus(input)),
             Effect.asVoid,
           ),
-        [WS_METHODS.subscribeWorktreeSetup]: (input) => worktreeSetupTracker.stream(input),
+        // T3-CUSTOM(expbkt3): BEGIN a thread's worktree setup needs thread access.
+        [WS_METHODS.subscribeWorktreeSetup]: (input) =>
+          Stream.unwrap(
+            requireThreadAccessAs(input.threadId, "orchestration:read").pipe(
+              Effect.as(worktreeSetupTracker.stream(input)),
+            ),
+          ),
         [WS_METHODS.worktreeSetupCancel]: (input) =>
-          worktreeSetupTracker
-            .cancel(input.threadId)
-            .pipe(Effect.map((cancelled) => ({ cancelled }))),
+          requireThreadAccessAs(input.threadId, "orchestration:operate").pipe(
+            Effect.andThen(worktreeSetupTracker.cancel(input.threadId)),
+            Effect.map((cancelled) => ({ cancelled })),
+          ),
+        // T3-CUSTOM(expbkt3): END
         // T3-CUSTOM(expbkt3): retain per-thread credential and action isolation.
         [WS_METHODS.vcsRefreshStatus]: (input) =>
           withThreadSourceControl(
@@ -6065,8 +6194,13 @@ const layerWsRpc = (
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
+        // T3-CUSTOM(expbkt3): a preview theme reaches the thread's agent, so it needs access.
         [WS_METHODS.subscribeHtmlPreviewTheme]: ({ threadId, theme }) =>
-          threadViewers.watchPreviewTheme(threadId, theme),
+          Stream.unwrap(
+            requireThreadAccessAs(threadId, "orchestration:read").pipe(
+              Effect.as(threadViewers.watchPreviewTheme(threadId, theme)),
+            ),
+          ),
         [WS_METHODS.deviceConfigure]: (input) => deviceService.configure(input),
         [WS_METHODS.deviceTestHost]: (input) => deviceService.testHost(input),
         [WS_METHODS.deviceEasAccount]: (input) => deviceService.easAccount(input),
@@ -6274,7 +6408,10 @@ export const makeWsRoute = <E, R>(
       const clientAnalyticsProps = readClientAnalyticsProps(request);
       // T3-CUSTOM(expbkt3): BEGIN — keep the client app version Settings shows, and the
       // connect event upstream dropped, with the signed-in user (TEC-1631).
-      yield* sessions.recordClientConnection(session.sessionId, readClientConnectionOrigin(request));
+      yield* sessions.recordClientConnection(
+        session.sessionId,
+        readClientConnectionOrigin(request),
+      );
       yield* analytics.record(
         "client.connected",
         {

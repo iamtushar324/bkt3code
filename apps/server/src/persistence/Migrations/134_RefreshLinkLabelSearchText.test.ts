@@ -13,7 +13,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
     it.effect("re-indexes messages stored before link labels decoded every escape", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: 133 });
+        // T3-CUSTOM(expbkt3): upstream 133 registers as 1125 in the fork lane.
+        yield* runMigrations({ toMigrationInclusive: 1125 });
         // As the previous release stored them: escapes it did not decode left search_text NULL.
         const insertMessage = (messageId: string, text: string, searchText: string | null) => sql`
           INSERT INTO orchestration_v2_projection_messages (
@@ -41,7 +42,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         assert.deepEqual(yield* indexed('"v1.2 #3"'), []);
         assert.deepEqual(yield* indexed('"posts.$postId_x.tsx"'), []);
 
-        yield* runMigrations({ toMigrationInclusive: 134 });
+        // T3-CUSTOM(expbkt3): upstream 134 registers as 1126 in the fork lane.
+        yield* runMigrations({ toMigrationInclusive: 1126 });
 
         assert.deepEqual(yield* indexed('"v1.2 #3"'), ["escaped"]);
         assert.deepEqual(yield* indexed('"posts.$postId_x.tsx"'), ["partly-decoded"]);
@@ -60,7 +62,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
     it.effect("pages through every rowid, including nonpositive ones", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: 133 });
+        // T3-CUSTOM(expbkt3): upstream 133 registers as 1125 in the fork lane.
+        yield* runMigrations({ toMigrationInclusive: 1125 });
         const payload = JSON.stringify({ text: String.raw`See [v1\.2](https://release.dev/n)` });
         for (const rowid of [-1, 0, ...Array.from({ length: 500 }, (_, index) => index + 1)]) {
           yield* sql`
@@ -73,7 +76,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
           `;
         }
 
-        yield* runMigrations({ toMigrationInclusive: 134 });
+        // T3-CUSTOM(expbkt3): upstream 134 registers as 1126 in the fork lane.
+        yield* runMigrations({ toMigrationInclusive: 1126 });
 
         const [stale] = yield* sql<{ readonly count: number }>`
           SELECT COUNT(*) AS count FROM orchestration_v2_projection_messages

@@ -705,6 +705,8 @@ export const makeFakePlatform = Effect.fn("ClientTestkit.makeFakePlatform")(func
         ClientCapabilities.PrimaryEnvironmentAuth,
         ClientCapabilities.PrimaryEnvironmentAuth.of({
           bearerToken: Effect.sync(() => Option.fromNullishOr(primaryBearerToken)),
+          // T3-CUSTOM(expbkt3): the fake platform has no managed DPoP primary credential.
+          dpopAuthorization: Effect.succeedNone,
         }),
       ),
       Layer.succeed(

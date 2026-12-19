@@ -17,7 +17,8 @@ layer("161_TimelineHistoryReadIndexes", (it) => {
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: 160 });
+        // T3-CUSTOM(expbkt3): upstream 160 registers as 1152 in the fork lane.
+        yield* runMigrations({ toMigrationInclusive: 1152 });
 
         const upsertItem = (
           id: string,

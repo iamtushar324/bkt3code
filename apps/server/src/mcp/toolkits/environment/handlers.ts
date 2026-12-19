@@ -22,6 +22,9 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
 import { EnvironmentToolkit } from "./tools.ts";
+// T3-CUSTOM(expbkt3): project MCP servers keep to the caller's projects.
+import { OrchestrationAccessControl } from "../../../orchestration-v2/Services/AccessControl.ts";
+import { requireForkAdministrator, requireForkProjectAccess } from "../../forkAccess.expbkt3.ts";
 
 const MARK = /^\p{M}/u;
 
@@ -262,6 +265,12 @@ const requireProject = Effect.fn("EnvironmentToolkit.requireProject")(function* 
   const projects = yield* Project.ProjectService;
   const project = yield* projects.getById(projectId).pipe(Effect.mapError(unavailable));
   if (Option.isNone(project)) return yield* invalid("The project was not found.");
+  // T3-CUSTOM(expbkt3): a caller acting for a user reaches only that user's projects.
+  yield* requireForkProjectAccess(
+    yield* Effect.serviceOption(OrchestrationAccessControl),
+    yield* McpInvocationContext.McpInvocationContext,
+    projectId,
+  );
 });
 
 const GB = 1e9;
@@ -367,6 +376,11 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
             .pipe(Effect.mapError(unavailable));
           return mcpServersView(saved.projectSettingsOverrides[projectId]?.mcpServers ?? {});
         }
+        // T3-CUSTOM(expbkt3): the environment's servers reach every user's agents.
+        yield* requireForkAdministrator(
+          scope,
+          "The environment's MCP servers reach every user's agents, so administrators change them.",
+        );
         const config =
           server === null
             ? null

@@ -265,7 +265,8 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
           // Offline repair does not migrate, so it must work on a database from before 159.
           yield* sql`DROP INDEX orchestration_v2_projection_threads_live_run_fork_idx`;
           yield* sql`DROP INDEX orchestration_v2_projection_threads_project_settled_idx`;
-          yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 159`;
+          // T3-CUSTOM(expbkt3): upstream 159 registers as 1151 in the fork lane.
+          yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 1151`;
           yield* sql`PRAGMA auto_vacuum = NONE`;
           yield* sql`VACUUM`;
           yield* sql`CREATE TABLE retained_data (value TEXT)`;

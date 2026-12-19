@@ -1,7 +1,7 @@
 import { SourceControlProviderKind } from "@t3tools/contracts";
 // T3-CUSTOM(expbkt3): plan mode stays available (PR plan feedback test).
 import { resolvePlanFollowUpSubmission } from "../../proposedPlan";
-import { formatInlineContextReference } from "~/lib/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
   ProjectId,
   type PullRequestCheck,

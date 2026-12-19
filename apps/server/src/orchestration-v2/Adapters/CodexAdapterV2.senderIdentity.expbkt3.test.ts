@@ -4,7 +4,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { senderIdentityText } from "../../identity/senderIdentityText.ts";
-import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
+import * as CodexAdapter from "./CodexAdapter.ts";
 
 const policy = { runtimeMode: "full-access", interactionMode: "default", cwd: null } as const;
 const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
@@ -19,7 +19,7 @@ const senderIdentity = senderIdentityText({
 
 it.effect("sends the sender identity as trusted developer context on the turn", () =>
   Effect.gen(function* () {
-    const alone = yield* CodexAdapterV2.buildCodexTurnStartParams({
+    const alone = yield* CodexAdapter.buildCodexTurnStartParams({
       nativeThreadId: "native-identity",
       codexInput: [{ type: "text", text: "who am I?" }],
       runtimePolicy: policy,
@@ -32,7 +32,7 @@ it.effect("sends the sender identity as trusted developer context on the turn", 
     assert.include(senderIdentity, '- Name: "Bob Example"');
     assert.deepEqual(alone.input, [{ type: "text", text: "who am I?" }]);
 
-    const withEverything = yield* CodexAdapterV2.buildCodexTurnStartParams({
+    const withEverything = yield* CodexAdapter.buildCodexTurnStartParams({
       nativeThreadId: "native-identity",
       codexInput: [{ type: "text", text: "who am I?" }],
       runtimePolicy: policy,
@@ -51,7 +51,7 @@ it.effect("sends the sender identity as trusted developer context on the turn", 
 
 it.effect("adds no identity context outside T3 Code", () =>
   Effect.gen(function* () {
-    const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+    const params = yield* CodexAdapter.buildCodexTurnStartParams({
       nativeThreadId: "native-identity",
       codexInput: [{ type: "text", text: "hi" }],
       runtimePolicy: policy,

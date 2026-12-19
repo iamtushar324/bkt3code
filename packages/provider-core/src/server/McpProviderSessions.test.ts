@@ -13,6 +13,9 @@ it.effect("a healthy server cannot clear a different project’s same-named MCP 
     const b = ThreadId.make("b");
     for (const threadId of [a, b]) {
       yield* sessions.set({
+        // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("env"),
         threadId,
         providerSessionId: threadId,
@@ -223,6 +226,9 @@ describe("McpProviderSessions approval requests", () => {
   const threadId = ThreadId.make("thread-approval-requests");
   const pushHooks = { branch: "tools", files: [".husky/pre-push"], commands: [] };
   const makeSession = (providerSessionId: string) => ({
+    // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+    actorUserId: null,
+    upstreamServers: [],
     environmentId: EnvironmentId.make("env-approval-requests"),
     threadId,
     providerSessionId,

@@ -200,6 +200,29 @@ export function makeBackgroundActivity<R>(options: {
     });
   };
 
+  // T3-CUSTOM(expbkt3): BEGIN — retain a scope without a subscription, so a client can
+  // report the thread it has open (mobile features/presence). Returns the release.
+  const retainScope = (environmentId: EnvironmentId, scope: BackgroundScope): (() => void) => {
+    const key = stableScopeKey(environmentId, scope);
+    const current = retained.get(key);
+    if (current) {
+      current.refCount += 1;
+    } else {
+      retained.set(key, { environmentId, scope, refCount: 1 });
+      notify();
+    }
+    return () => {
+      const entry = retained.get(key);
+      if (!entry) return;
+      entry.refCount -= 1;
+      if (entry.refCount <= 0) {
+        retained.delete(key);
+        notify();
+      }
+    };
+  };
+  // T3-CUSTOM(expbkt3): END
+
   const layerObserver = Layer.succeed(
     EnvironmentRpcSubscriptionObserver,
     EnvironmentRpcSubscriptionObserver.of({ observe: observeSubscription }),
@@ -649,5 +672,7 @@ export function makeBackgroundActivity<R>(options: {
     observeSubscription,
     retainedScopes,
     onRetainedScopesChange,
+    // T3-CUSTOM(expbkt3): see retainScope above.
+    retainScope,
   };
 }

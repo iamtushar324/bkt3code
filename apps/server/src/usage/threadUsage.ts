@@ -79,6 +79,9 @@ export function aggregateThreadUsage(input: {
 
   for (const record of input.records) {
     if (!wanted.has(record.sessionId)) continue;
+    // Like the usage page, a timestamp with no calendar day counts nowhere.
+    const day = toDay(record.timestampMs);
+    if (day === null) continue;
     // Same cross-file dedupe the usage page applies: a resumed session copies
     // earlier messages into a new transcript file.
     if (record.dedupeKey !== null) {
@@ -111,7 +114,6 @@ export function aggregateThreadUsage(input: {
     apply(modelRow);
     modelRow.lastMs = Math.max(modelRow.lastMs, record.timestampMs);
 
-    const day = toDay(record.timestampMs);
     let dayRow = byDay.get(day);
     if (dayRow === undefined) {
       dayRow = emptyRow();

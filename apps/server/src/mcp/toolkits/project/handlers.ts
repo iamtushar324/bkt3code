@@ -799,6 +799,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const handoffs = yield* HandoffImport.HandoffImport;
         const uploadOwner = McpInvocationContext.pendingUploadOwner(scope);
         const { projectId, workspace: scratch } = yield* handoffs.destination(input, uploadOwner);
+        // T3-CUSTOM(expbkt3): a caller acting for a user imports only into that user's projects.
+        yield* requireForkProjectAccess(
+          yield* Effect.serviceOption(OrchestrationAccessControl),
+          scope,
+          projectId,
+        );
         const projects = yield* access;
         const project = yield* projects
           .getById(projectId)

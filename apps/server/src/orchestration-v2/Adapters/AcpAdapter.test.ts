@@ -281,6 +281,9 @@ const setMcpSession = Effect.fn("setMcpSession")(function* (opts: {
   >[0]["tools"];
 }) {
   yield* (yield* McpProviderSessions.McpProviderSessions).set({
+    // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+    actorUserId: null,
+    upstreamServers: [],
     environmentId: EnvironmentId.make(`env-${opts.id}`),
     threadId: opts.threadId,
     providerSessionId: `mcp-session-${opts.id}`,
@@ -5349,6 +5352,9 @@ describe("AcpAdapter", () => {
       const threadId = ThreadId.make("thread-acp-mcp-paths");
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       yield* mcpSessions.set({
+        // T3-CUSTOM(expbkt3): upstream fixtures use an unrestricted provider actor.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("env-acp-mcp-paths"),
         threadId,
         providerSessionId: "mcp-session-acp-mcp-paths",

@@ -1072,7 +1072,7 @@ export default defineConfig({
           "apps/server/src/orchestration-v2/legacyProjection.expbkt3.ts",
           "apps/server/src/orchestration-v2/managerGuard.expbkt3.ts",
           "apps/server/src/orchestration-v2/managerHttp.expbkt3.test.ts",
-          "apps/server/src/orchestration-v2/testkit/ForkCompatibility.expbkt3.ts",
+          "apps/server/testkit/ForkCompatibility.expbkt3.ts",
           "apps/server/src/orchestration-v2/turnStartBootstrap.expbkt3.ts",
           "apps/server/src/persistence/AgentUiRenders.ts",
           "apps/server/src/persistence/EnvironmentUsers.ts",

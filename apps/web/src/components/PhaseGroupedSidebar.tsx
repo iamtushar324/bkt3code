@@ -2663,6 +2663,12 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
   );
 });
 
+// T3-CUSTOM(expbkt3): the real clock for snooze classification. The wake tick argument
+// makes a memo that calls this recompute at an exact snooze boundary.
+function sampleSnoozeClock(_wakeTick: number): string {
+  return new Date().toISOString();
+}
+
 export function PhaseGroupedSidebar() {
   const projects = useProjects();
   const threads = useThreadShells();
@@ -2933,7 +2939,6 @@ export function PhaseGroupedSidebar() {
     // Snooze classification uses a REAL clock, not the quantized minute: a
     // thread whose wake time just passed must leave the shelf immediately.
     // snoozeWakeTick re-runs this at the exact boundary.
-    void snoozeWakeTick;
     // T3-CUSTOM(expbkt3): partition the UNFILTERED set. Classification never
     // reads the filters, and the lifecycle groups need every row: a session
     // tree has to be able to keep a parent that does not itself match so a
@@ -2942,8 +2947,7 @@ export function PhaseGroupedSidebar() {
       allRows.filter((row) => row.thread.archivedAt === null),
       // TEC-1306: settled comes from the server, which applies each project's
       // auto-settle override; the primary server's global window does not.
-      // oxlint-disable-next-line react/purity -- snooze classification samples the real clock when the rows, the minute or the wake tick change; the memo recomputes only then.
-      { now: nowMinute, preciseNow: new Date().toISOString() },
+      { now: nowMinute, preciseNow: sampleSnoozeClock(snoozeWakeTick) },
     );
   }, [allRows, nowMinute, snoozeWakeTick]);
   // T3-CUSTOM(expbkt3): the shelves are flat history lists, so they filter

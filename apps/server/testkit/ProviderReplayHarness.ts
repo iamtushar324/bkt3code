@@ -117,6 +117,8 @@ export function makeReplayServerConfig(
       otlpTracesExport: DEFAULT_SIGNAL_EXPORT,
       otlpMetricsExport: DEFAULT_SIGNAL_EXPORT,
       otlpLogsExport: DEFAULT_SIGNAL_EXPORT,
+      // T3-CUSTOM(expbkt3): replay fixtures use standalone authentication.
+      clerkAuth: undefined,
       mode: "web",
       port: 0,
       host: undefined,
@@ -320,6 +322,8 @@ export function layerWithRegistry<Error>(
           // Replays were recorded without prompt suggestions, which ask the provider for more.
           promptSuggestionsEnabled: false,
           responseStreamingMode: options.responseStreamingMode ?? "turn",
+          // T3-CUSTOM(expbkt3): captured native prompts predate the chat-only plan policy.
+          experimental: { agentPlanSubmissionEnabled: true },
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}
             : { continueThreadsAfterServerUpdate: options.continueThreadsAfterServerUpdate }),

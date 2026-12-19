@@ -18,6 +18,10 @@ import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityRe
 import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
 
 export interface PullRequestTestThread {
+  // T3-CUSTOM(expbkt3): fixtures retain fork account ownership fields.
+  readonly ownerUserId?: OrchestrationV2ThreadShell["ownerUserId"];
+  readonly memberUserIds?: OrchestrationV2ThreadShell["memberUserIds"];
+  readonly sourceControlProfileId?: OrchestrationV2ThreadShell["sourceControlProfileId"];
   readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly title: string;

@@ -497,6 +497,9 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         dispatchMode: { type: "start_immediately" },
       });
       const agent = (threadGroups: boolean): McpInvocationContext.McpInvocationScope => ({
+        // T3-CUSTOM(expbkt3): fork scope fields.
+        principal: "provider-session",
+        actorUserId: null,
         environmentId: EnvironmentId.make("environment:box"),
         requestNamespace: "session:groups-parent",
         thread: { threadId: parent, providerSessionId: "session", providerInstanceId: instanceId },

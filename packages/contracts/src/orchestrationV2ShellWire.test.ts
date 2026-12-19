@@ -109,6 +109,8 @@ function makeFullThreadShell(
     latestUserMessageAt: null,
     latestUserAuthoredMessageAt: null,
     hasActionableProposedPlan: false,
+    // T3-CUSTOM(expbkt3): decoding fills the fork's async-question flag, so the fixture has it.
+    hasPendingAsyncUserInput: false,
     pendingBackgroundTasks: [],
     providerInstanceHistory: [],
     goal: null,

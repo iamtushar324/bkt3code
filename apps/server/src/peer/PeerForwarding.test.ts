@@ -710,6 +710,9 @@ it.effect(
           const forwarding = yield* PeerForwarding.PeerForwarding;
           return yield* forwarding.readThread(
             {
+              // T3-CUSTOM(expbkt3): fork scope fields.
+              principal: "external-operator",
+              actorUserId: null,
               environmentId: laptop.environmentId,
               requestNamespace: "client:test",
               thread: undefined,

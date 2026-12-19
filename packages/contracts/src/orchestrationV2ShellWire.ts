@@ -52,6 +52,23 @@ const isObject = (value: unknown): value is JsonObject =>
 
 // Exhaustive against OrchestrationV2ThreadShell.Encoded; matches ProjectionStore.shellFromState defaults.
 export const THREAD_SHELL_WIRE_POLICY = {
+  // T3-CUSTOM(expbkt3): BEGIN — fork thread fields. Absent and null mean different things
+  // for most of them, so they stay on the wire as sent.
+  ownerUserId: "keep",
+  memberUserIds: "keep",
+  titleManuallySet: "keep",
+  pendingAsyncUserInputIds: "keep",
+  sourceControlProfileId: "keep",
+  priority: "keep",
+  customGroup: "keep",
+  linearIssueUrl: "keep",
+  linearLinks: "keep",
+  mattermostThreadUrl: "keep",
+  parentThreadId: "keep",
+  parentEnvironmentId: "keep",
+  hasPendingAsyncUserInput: { default: false },
+  activeSubagentCount: "keep",
+  // T3-CUSTOM(expbkt3): END
   createdBy: { default: "user" },
   creationSource: { default: "web" },
   id: "keep",

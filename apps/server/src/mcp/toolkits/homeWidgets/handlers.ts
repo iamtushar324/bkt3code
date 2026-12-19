@@ -4,6 +4,29 @@ import * as HomeWidgets from "../../../homeWidgets.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { HomeWidgetToolkit } from "./tools.ts";
+// T3-CUSTOM(expbkt3): BEGIN team members reach only widgets of threads they can access.
+import type { ThreadId } from "@t3tools/contracts";
+import { OrchestrationAccessControl } from "../../../orchestration-v2/Services/AccessControl.ts";
+import {
+  filterVisibleHomeWidgets,
+  type MayAccessThread,
+  requireVisibleHomeWidget,
+} from "../../../homeWidgetAccess.expbkt3.ts";
+import { requireForkThreadAccess } from "../../forkAccess.expbkt3.ts";
+
+/** Null for a caller that sees every widget; otherwise its per-thread check. */
+const widgetAccess = Effect.gen(function* () {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  if (scope.actorUserId === null || scope.principal === "external-operator")
+    return null satisfies MayAccessThread;
+  const access = yield* Effect.serviceOption(OrchestrationAccessControl);
+  return (threadId: ThreadId): Effect.Effect<boolean> =>
+    requireForkThreadAccess(access, scope, threadId).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+});
+// T3-CUSTOM(expbkt3): END
 
 const PLACEMENT =
   "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.";
@@ -19,6 +42,11 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const widgets = yield* HomeWidgets.HomeWidgetService;
+        // T3-CUSTOM(expbkt3): replacing a widget needs access to the thread that set it.
+        if (id !== undefined)
+          yield* requireVisibleHomeWidget(widgets, id, yield* widgetAccess).pipe(
+            Effect.mapError(toFailure),
+          );
         const widget = yield* widgets
           .set({ id, content: { title, elements }, threadId: scope.thread?.threadId })
           .pipe(Effect.mapError(toFailure));
@@ -27,17 +55,23 @@ export const layer = McpToolAccess.toLayer(HomeWidgetToolkit, {
     { linkedCallers },
   ),
   t3_widget_list: McpToolAccess.reads(() =>
-    HomeWidgets.HomeWidgetService.pipe(
-      Effect.flatMap((widgets) => widgets.list()),
-      Effect.mapError(toFailure),
-    ),
+    Effect.gen(function* () {
+      const widgets = yield* HomeWidgets.HomeWidgetService;
+      const list = yield* widgets.list().pipe(Effect.mapError(toFailure));
+      // T3-CUSTOM(expbkt3): only widgets of threads this caller can access.
+      return yield* filterVisibleHomeWidgets(list, yield* widgetAccess);
+    }),
   ),
   t3_widget_delete: McpToolAccess.writes(
     ({ id }) =>
-      HomeWidgets.HomeWidgetService.pipe(
-        Effect.flatMap((widgets) => widgets.delete(id)),
-        Effect.mapError(toFailure),
-      ),
+      Effect.gen(function* () {
+        const widgets = yield* HomeWidgets.HomeWidgetService;
+        // T3-CUSTOM(expbkt3): deleting a widget needs access to the thread that set it.
+        yield* requireVisibleHomeWidget(widgets, id, yield* widgetAccess).pipe(
+          Effect.mapError(toFailure),
+        );
+        return yield* widgets.delete(id).pipe(Effect.mapError(toFailure));
+      }),
     { linkedCallers },
   ),
 });

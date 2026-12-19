@@ -1020,6 +1020,9 @@ it.effect("signing into an environment server from Settings clears its startup f
   return withToolsHarness(true, {}, ({ service, mcpSessions }) =>
     Effect.gen(function* () {
       yield* mcpSessions.set({
+        // T3-CUSTOM(expbkt3): fork MCP session fields.
+        actorUserId: null,
+        upstreamServers: [],
         environmentId: EnvironmentId.make("env-test"),
         threadId,
         providerSessionId: "session-env",
@@ -1066,6 +1069,9 @@ it.effect(
       ({ service, mcpSessions }) =>
         Effect.gen(function* () {
           yield* mcpSessions.set({
+            // T3-CUSTOM(expbkt3): fork MCP session fields.
+            actorUserId: null,
+            upstreamServers: [],
             environmentId: EnvironmentId.make("env-test"),
             threadId,
             providerSessionId: "session-project",
@@ -1077,6 +1083,9 @@ it.effect(
             mcpProject: { id: project, servers: new Set(["logs"]) },
           });
           yield* mcpSessions.set({
+            // T3-CUSTOM(expbkt3): fork MCP session fields.
+            actorUserId: null,
+            upstreamServers: [],
             environmentId: EnvironmentId.make("env-test"),
             threadId: otherThreadId,
             providerSessionId: "session-env",
