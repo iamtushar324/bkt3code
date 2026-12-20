@@ -26,12 +26,9 @@ export function openCodeReplayEventStream(
     current.wake = undefined;
     resolve?.();
   };
-  // The controller advances its cursor as it yields, and requests wait on that cursor, so an event
-  // counts as delivered once it leaves here. Pull only when every reader has drained its last event,
-  // as a single pull-based stream does, so a request never overtakes an event the adapter has not read.
-  const hasDemand = () =>
-    current.subscribers.size > 0 &&
-    [...current.subscribers].every((stream) => (stream.desiredSize ?? 0) > 0);
+  // Requests wait on the cursor this pump advances, so pull only when a reader has drained its last
+  // event, as one pull-based stream does. A reader that starts late (recovery) only buffers.
+  const hasDemand = () => [...current.subscribers].some((stream) => (stream.desiredSize ?? 0) > 0);
   const pump = async () => {
     const encoder = new TextEncoder();
     const frames = controller.events(undefined, beforeEmit)[Symbol.asyncIterator]();
