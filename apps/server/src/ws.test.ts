@@ -976,7 +976,7 @@ it.effect(
             stream.pipe(
               Stream.catchIf(
                 (error) =>
-                  error.cause instanceof ShellFeedError &&
+                  Schema.is(ShellFeedError)(error.cause) &&
                   error.cause.message === "The shell feed ended.",
                 () => Stream.empty,
               ),

@@ -171,7 +171,8 @@ describe("OpenCode replay fixtures", () => {
           typeof entry.frame === "object" &&
           entry.frame !== null &&
           "type" in entry.frame &&
-          entry.frame.type === "message.list",
+          // Upstream #47060 reads the one message before the fork instead of listing them.
+          entry.frame.type === "session.message.get",
       );
       const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript(
         withDirectory(
