@@ -449,37 +449,8 @@ it.effect(
           continueThreadsAfterServerUpdate: false,
         });
         const recover = yield* Recovery.ProviderRuntimeRecoveryService;
-        const recoveryIds = yield* projections.getRecoveryThreadIds("runtime");
-        const before = yield* projections.getRuntimeRecoveryProjection(
-          ThreadId.make(String(boot.sessionId)),
-        );
-        const settingsNow = yield* (yield* ServerSettings.ServerSettingsService).getSettings;
-        const messagesBefore = yield* projections.getMessagesById(
-          ThreadId.make(String(boot.sessionId)),
-          before.runs.map((run) => run.userMessageId),
-        );
         const summary = yield* recover.recover;
-        expect(
-          summary.terminalizedRuns,
-          JSON.stringify({
-            recoveryIds,
-            continueSetting: settingsNow.continueThreadsAfterServerUpdate,
-            projectOverrides: settingsNow.projectSettingsOverrides,
-            messages: [...messagesBefore.values()].map((message) => ({
-              createdBy: message.createdBy,
-              creationSource: message.creationSource,
-              scheduledTaskId: message.scheduledTaskId,
-            })),
-            runs: before.runs.map((run) => ({
-              status: run.status,
-              ordinal: run.ordinal,
-              startedAt: run.startedAt,
-              queueHeld: run.queueHeld,
-            })),
-            sessions: before.providerSessions.map((session) => session.status),
-            summary,
-          }),
-        ).toBe(1);
+        expect(summary.terminalizedRuns).toBe(1);
         const receipt = yield* request(
           `/api/manager/receipt?sessionId=${boot.sessionId}&commandId=restart-start`,
         );
@@ -517,7 +488,9 @@ it.effect(
       Effect.provide(
         Layer.mergeAll(
           NodeHttpServer.layerTest,
-          Recovery.layer.pipe(
+          // The harness runtime already builds Recovery.layer against its own settings; a fresh
+          // instance reads the settings this test changes instead of the memoized one.
+          Layer.fresh(Recovery.layer).pipe(
             Layer.provideMerge(services),
             Layer.provide(IdAllocator.layer.pipe(Layer.provide(PlatformCrypto.layerSecureRandom))),
           ),
