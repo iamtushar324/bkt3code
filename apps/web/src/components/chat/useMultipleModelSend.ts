@@ -1,6 +1,6 @@
-import { msg } from "gt-react";
+import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -8,7 +8,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,11 +23,13 @@ import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { draftSendGroup } from "../../lib/draftThreadGroup";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   boundAttachmentIds,
   type ComposerSendSnapshot,
+  deriveComposerSendTitle,
   type makeThreadErrorSetter,
   withMessageContext,
 } from "../ChatView.logic";
@@ -67,6 +68,7 @@ interface MultipleModelSendInput {
  * user has moved on, through a "Restore prompt" toast.
  */
 export function useMultipleModelSend(input: MultipleModelSendInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadKey,
@@ -125,7 +127,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     // T3-CUSTOM(expbkt3): draft lineage and the selected git profile.
     readonly creationForkFields: ReturnType<typeof threadCreationForkFields>;
   }) => {
-    const { attachments: attachmentsSnapshot, messageText } = sendSnapshot;
+    const { attachments: attachmentsSnapshot } = sendSnapshot;
     const failedSelections: ModelSelection[] = [];
     let clearedDraft = false;
     let releasedComposer = false;
@@ -144,10 +146,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       const context = buildOutgoingMessageContext(
         boundAttachmentIds(attachments, attachmentsSnapshot),
       );
-      const title = deriveThreadTitleSeed(
-        { text: messageText, attachments: attachmentsSnapshot },
-        m,
-      );
+      const title = deriveComposerSendTitle(sendSnapshot, m);
       clearComposerDraftContent(composerDraftTarget);
       if (currentRouteThreadKeyRef.current === routeThreadKey) {
         promptRef.current = "";
@@ -165,6 +164,11 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
           clearedDraftSnapshot &&
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
+      // Every thread a group draft starts joins the draft's group.
+      const group = draftSendGroup(
+        draftId ? useComposerDraftStore.getState().getDraftSession(draftId)?.group : undefined,
+        environmentId,
+      );
       const starts = Promise.all(
         targets.map(async (target) => {
           const started = await startFanoutThread({
@@ -172,6 +176,9 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
               routeThreadKey,
               target.selection.instanceId,
               target.selection.model,
+              sendSnapshot.messageText,
+              // Context IDs survive draft restoration and attachment re-uploads.
+              context?.records.map((record) => record.contextId) ?? [],
             ]),
             model: target.selection.model,
             uncertainSubmissions: uncertainSubmissionsRef.current,
@@ -207,6 +214,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       // T3-CUSTOM(expbkt3): draft lineage and the selected git profile survive multi-model promotion.
                       ...creationForkFields,
                       createdAt: createdAt,
+                      ...(group ? { group } : {}),
                     },
                     prepareWorktree: {
                       projectCwd: project.workspaceRoot,
@@ -240,10 +248,13 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
           stackedThreadToast({
             type: "success",
             title: m(
-              msg(
-                "{count, plural, one {Started {count} thread in background} other {Started {count} threads in background}}",
+              msg`${plural(
                 { count: startedCount },
-              ),
+                {
+                  one: part`Started ${{ count: startedCount }} thread in background`,
+                  other: part`Started ${{ count: startedCount }} threads in background`,
+                },
+              )}`,
             ),
           }),
         );

@@ -42,6 +42,7 @@ const makeEnvironment = (env: Record<string, string | undefined> = {}) =>
 const netLayer = (canListenOnHost: (port: number, host: string) => boolean) =>
   Layer.succeed(NetService.NetService, {
     canListenOnHost: (port, host) => Effect.succeed(canListenOnHost(port, host)),
+    probeListenOnHost: (port, host) => Effect.succeed(canListenOnHost(port, host)),
     isPortAvailableOnLoopback: () => Effect.die("unexpected loopback probe"),
     hasListenerOnHost: () => Effect.die("unexpected listener probe"),
     reserveLoopbackPort: () => Effect.die("unexpected port reservation"),

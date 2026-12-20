@@ -7,10 +7,10 @@ import { assert, it } from "@effect/vitest";
 import { buildSessionIdentityEnvironment } from "../../identity/SessionIdentityEnvironment.ts";
 import { senderIdentityBlock } from "../../identity/senderIdentityText.ts";
 import { makeClaudeTurnIdentity } from "../../provider/claudeSessionIdentity.expbkt3.ts";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 
 const MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  instanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
   model: "claude-sonnet-4-6",
 } satisfies ModelSelection;
 const alice = { userId: "user_clerk_alice", name: "Alice Example", email: "alice@example.com" };
@@ -30,7 +30,7 @@ const prompt = (
 it("names the human for a T3 prompt and automation for a native wake that follows it", async () => {
   const environment = buildSessionIdentityEnvironment({ owner: alice, sender: alice });
   const turnIdentity = makeClaudeTurnIdentity();
-  const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const options = ClaudeAdapter.makeClaudeQueryOptions({
     modelSelection: MODEL_SELECTION,
     nativeThreadId: "native-identity",
     resume: false,

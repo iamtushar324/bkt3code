@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): XFN-59 — the shell counts running provider-native subagents for the sidebar.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
@@ -185,7 +186,10 @@ describe("activeSubagentCountShellField", () => {
 });
 
 const layerTest = Layer.mergeAll(
-  ProjectionStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+  ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+  ),
   SqlitePersistence.layerMemory,
 );
 

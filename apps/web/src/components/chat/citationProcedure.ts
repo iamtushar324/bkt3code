@@ -3,8 +3,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import type * as Effect from "effect/Effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { msg } from "gt-react";
-import { m } from "../../i18n/messages";
+import { getMessages, msg } from "gt-react";
 import type { TimelineEntry } from "../../session-logic";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { toastManager } from "../ui/toast";
@@ -28,6 +27,8 @@ export type CitationPhase =
 export interface CitedThreadSnapshot {
   readonly message: "assistant" | "other" | null;
   readonly hasMoreHistory: boolean;
+  /** Loaded deferred turn folds; a page that opens one made progress toward the response. */
+  readonly deferredTurnFolds: number;
   readonly loadFailed?: true;
 }
 
@@ -69,7 +70,9 @@ export async function loadCitedHistory(input: {
   readonly readThread: () => Promise<CitedThreadSnapshot | null>;
   readonly loadThrough: () => Promise<HistoryPageResult>;
 }): Promise<CitedHistoryOutcome> {
-  for (let attempts = 0; ; attempts += 1) {
+  let attempts = 0;
+  let folds = Number.POSITIVE_INFINITY;
+  while (true) {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
@@ -82,6 +85,10 @@ export async function loadCitedHistory(input: {
       };
     }
     if (!thread.hasMoreHistory) return UNAVAILABLE;
+    // A jump opens a couple of folds at a time, so newer folds would use up the budget. Steps
+    // that open folds only shrink the count and end on their own; only the rest count.
+    if (thread.deferredTurnFolds >= folds) attempts += 1;
+    folds = thread.deferredTurnFolds;
     if (attempts >= MAX_CITATION_PAGES) return COULD_NOT_LOAD;
     const result = await input.loadThrough();
     if (input.signal.aborted) return { _tag: "aborted" };
@@ -103,7 +110,8 @@ export function resolveCitationPhase(input: {
   const source = input.entries.find(
     (entry) =>
       isCitationSource(entry, input.messageId) || // T3-CUSTOM(expbkt3): plans too.
-      (entry.kind === "sent-message" && entry.id === input.messageId),
+      ((entry.kind === "sent-message" || entry.kind === "proposed-plan") &&
+        entry.id === input.messageId),
   );
   // The history store can hold the message a render before the entries do.
   if (!source) return { _tag: "loading" };
@@ -112,7 +120,8 @@ export function resolveCitationPhase(input: {
   const row = input.rows.find(
     (candidate) =>
       isCitationSource(candidate, input.messageId) || // T3-CUSTOM(expbkt3): plans too.
-      (candidate.kind === "sent-message" && candidate.id === input.messageId),
+      ((candidate.kind === "sent-message" || candidate.kind === "proposed-plan") &&
+        candidate.id === input.messageId),
   );
   if (row) return { _tag: "ready", rowId: row.id };
   return { _tag: "expanding" };
@@ -136,12 +145,16 @@ export function citedThreadSnapshot(input: {
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
-    if (input.status === "deleted") return { message: null, hasMoreHistory: false };
-    return input.error === null ? null : { message: null, hasMoreHistory: false, loadFailed: true };
+    if (input.status === "deleted")
+      return { message: null, hasMoreHistory: false, deferredTurnFolds: 0 };
+    return input.error === null
+      ? null
+      : { message: null, hasMoreHistory: false, deferredTurnFolds: 0, loadFailed: true };
   }
   // Older pages merge into the visible turn items, not the message list.
   const item = input.thread.projection.visibleTurnItems.find(
     ({ item }) =>
+      (item.type === "proposed_plan" && item.id === input.messageId) ||
       ((item.type === "assistant_message" || item.type === "user_message") &&
         item.messageId === input.messageId) ||
       // T3-CUSTOM(expbkt3): a citation names a plan by its id.
@@ -151,10 +164,18 @@ export function citedThreadSnapshot(input: {
         item.status === "completed" &&
         sentMessageFromToolItem(item) !== undefined),
   )?.item;
+  const deferredTurnFolds = input.thread.projection.visibleTurnItems.filter(
+    (row) => row.item.deferredWork?.deferredTurn === true,
+  ).length;
   return {
     // T3-CUSTOM(expbkt3): a plan is citable like an assistant response (not a user message).
     message: item === undefined ? null : item.type === "user_message" ? "other" : "assistant",
-    hasMoreHistory: input.history.hasMoreHistory,
+    // A message the thread lacks can also sit in a gap a jump left or inside a deferred turn fold.
+    hasMoreHistory:
+      input.history.hasMoreHistory ||
+      (input.history.gaps?.length ?? 0) > 0 ||
+      deferredTurnFolds > 0,
+    deferredTurnFolds,
   };
 }
 
@@ -222,16 +243,18 @@ const citedHistoryAtom = Atom.family(
           const result = await runAtomCommand(
             get.registry,
             threadEnvironment.loadEarlierHistory,
-            { environmentId, input: { threadId, throughEntryId: messageId } },
+            { environmentId, input: { threadId, throughEntryId: messageId, detach: true } },
             { label: HISTORY_COMMAND_LABEL, reportFailure: false },
           );
           return result._tag === "Success"
             ? result.value
             : { _tag: "error", message: HISTORY_LOAD_ERROR };
         },
-      }).then((outcome) => {
+      }).then(async (outcome) => {
         if (outcome._tag === "aborted") return;
         if (outcome._tag === "failed") {
+          const m = await getMessages();
+          if (controller.signal.aborted) return;
           toastManager.add({
             type: "warning",
             title: m(outcome.title),

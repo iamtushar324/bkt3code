@@ -17,7 +17,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 
 import { makePullRequestWatchOwnerExecution } from "../orchestration-v2/forkPullRequestWatchIdentity.expbkt3.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
-import { v2PullRequestThread } from "../orchestration-v2/testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread } from "../../testkit/PullRequestFixtures.ts";
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -183,21 +183,24 @@ it.effect(
               PullRequestProviderRegistry.fromProviders([provider]),
             ),
             Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => undefined,
+              resolveLink: () => Effect.undefined,
               // No web-host resolver, so the remote's own host stands, as upstream's tests mock it.
               get: () => Effect.succeed({} as SourceControlProvider["Service"]),
             }),
             Layer.mock(ProjectService.ProjectService)({
               listShells: () => Effect.succeed([project]),
               getShell: () => Effect.succeed(Option.some(project)),
+              topologyRevision: Effect.succeed(0),
             }),
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: () => Effect.succeed(null),
             }),
             Layer.mock(PullRequestFilesViewed.PullRequestFilesViewedRepository)({}),
-            // Merge settings are read only by merge actions, which this test never runs.
-            Layer.mock(ServerSettings.ServerSettingsService)({}),
+            // Upstream's PullRequestService now reads and subscribes to settings on construction.
+            ServerSettings.ServerSettingsService.layerTest(),
             SourceControlRateLimit.layer,
+            // Upstream's PullRequestService now draws its ids from SecureRandom.
+            NodeCrypto.layerSecureRandom,
             Layer.effect(PullRequestReadCache.PullRequestReadCache, PullRequestReadCache.make).pipe(
               Layer.provide(KeyValueStore.layerMemory),
               Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

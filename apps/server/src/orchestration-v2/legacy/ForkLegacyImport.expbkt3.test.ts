@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): retained BK behavior at the native V2 boundary.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { ThreadId, UserId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as LegacyV1ThreadImporter from "./LegacyV1ThreadImporter.ts";
 import { legacyActivities } from "../legacyProjection.expbkt3.ts";
 
 const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer).pipe(
+  Layer.provide(NodeCrypto.layerDigest),
   Layer.provideMerge(SqlitePersistenceMemory),
 );
 const sink = EventSink.layer.pipe(Layer.provideMerge(stores));

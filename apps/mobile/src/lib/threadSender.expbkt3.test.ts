@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
-import { buildThreadFeed } from "./threadActivity";
+import { buildThreadFeed } from "@t3tools/client-runtime/work-log/thread-feed";
 
 const sentByUserId = UserId.make("sender");
 const threadId = ThreadId.make("thread");

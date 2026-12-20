@@ -1,12 +1,20 @@
 // T3-CUSTOM(expbkt3): protect the fork badge data through upstream's GraphQL shape.
 import { expect, it } from "@effect/vitest";
-import * as Result from "effect/Result";
+import * as Option from "effect/Option";
 
-import { decodeGitHubPullRequestListJson } from "./gitHubPullRequests.ts";
+import { normalizeGitHubPullRequestRecord } from "./gitHubPullRequests.ts";
 import { withGitHubHeadReadiness } from "./gitHubHeadReadiness.expbkt3.ts";
 
+type PullRequestInput = Parameters<typeof normalizeGitHubPullRequestRecord>[0];
+
+// Mirrors GitHubSourceControlProvider's toPullRequestRecord: readiness, then normalize.
 const decodeGitHubPullRequestEntries = (entries: ReadonlyArray<unknown>) =>
-  Result.getOrThrow(decodeGitHubPullRequestListJson(JSON.stringify(entries)));
+  entries.map((entry) =>
+    normalizeGitHubPullRequestRecord({
+      ...(entry as PullRequestInput),
+      updatedAt: Option.none(),
+    }),
+  );
 
 const pullRequest = {
   number: 7,

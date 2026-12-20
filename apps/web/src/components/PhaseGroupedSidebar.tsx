@@ -1077,6 +1077,8 @@ interface PhaseThreadRowProps {
   // T3-CUSTOM(expbkt3): END
   readonly active: boolean;
   readonly orderedThreadKeys: ReadonlyArray<string>;
+  // The open thread anchors a new selection; read at click time so rows do not re-render on navigation.
+  readonly readOpenThreadKey: () => string | null;
   readonly jumpLabel: string | null;
   readonly renaming: boolean;
   readonly renameTitle: string;
@@ -1219,6 +1221,7 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
     worktreeSharedSummary,
     active,
     orderedThreadKeys,
+    readOpenThreadKey,
     jumpLabel,
     renaming,
     renameTitle,
@@ -1284,7 +1287,6 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
   const toggleThread = useThreadSelectionStore((state) => state.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((state) => state.rangeSelectTo);
   const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
-  const setAnchor = useThreadSelectionStore((state) => state.setAnchor);
   const lastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const markThreadUnread = useUiStateStore((state) => state.markThreadUnread);
   // T3-CUSTOM(expbkt3): the native visit watermark converges across devices.
@@ -1502,19 +1504,21 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
 
   const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const modifierClick = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+    const routeKey = readOpenThreadKey();
+    const openThreadKey =
+      routeKey !== null && orderedThreadKeys.includes(routeKey) ? routeKey : null;
     if (modifierClick) {
       event.preventDefault();
-      toggleThread(threadKey);
+      toggleThread(threadKey, openThreadKey);
       return;
     }
     if (event.shiftKey) {
       event.preventDefault();
-      rangeSelectTo(threadKey, orderedThreadKeys);
+      rangeSelectTo(threadKey, orderedThreadKeys, openThreadKey);
       return;
     }
     if (isTrailingDoubleClick(event.detail)) return;
     if (useThreadSelectionStore.getState().hasSelection()) clearSelection();
-    setAnchor(threadKey);
     onNavigate(threadRef);
   };
 
@@ -2663,6 +2667,12 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
   );
 });
 
+// T3-CUSTOM(expbkt3): the real clock for snooze classification. The wake tick argument
+// makes a memo that calls this recompute at an exact snooze boundary.
+function sampleSnoozeClock(_wakeTick: number): string {
+  return new Date().toISOString();
+}
+
 export function PhaseGroupedSidebar() {
   const projects = useProjects();
   const threads = useThreadShells();
@@ -2933,7 +2943,6 @@ export function PhaseGroupedSidebar() {
     // Snooze classification uses a REAL clock, not the quantized minute: a
     // thread whose wake time just passed must leave the shelf immediately.
     // snoozeWakeTick re-runs this at the exact boundary.
-    void snoozeWakeTick;
     // T3-CUSTOM(expbkt3): partition the UNFILTERED set. Classification never
     // reads the filters, and the lifecycle groups need every row: a session
     // tree has to be able to keep a parent that does not itself match so a
@@ -2942,8 +2951,7 @@ export function PhaseGroupedSidebar() {
       allRows.filter((row) => row.thread.archivedAt === null),
       // TEC-1306: settled comes from the server, which applies each project's
       // auto-settle override; the primary server's global window does not.
-      // oxlint-disable-next-line react/purity -- snooze classification samples the real clock when the rows, the minute or the wake tick change; the memo recomputes only then.
-      { now: nowMinute, preciseNow: new Date().toISOString() },
+      { now: nowMinute, preciseNow: sampleSnoozeClock(snoozeWakeTick) },
     );
   }, [allRows, nowMinute, snoozeWakeTick]);
   // T3-CUSTOM(expbkt3): the shelves are flat history lists, so they filter
@@ -4023,6 +4031,7 @@ export function PhaseGroupedSidebar() {
   // One parking command per thread at a time: a double click must not
   // dispatch a second settle that fails and toasts a false error.
   const parkingThreadKeysRef = useRef(new Set<string>());
+  const readOpenThreadKey = useCallback(() => routeThreadKeyRef.current, []);
   // Parking the thread you are looking at moves you forward to the next
   // lifecycle row — never into a shelf, since that is what you just left.
   const planForwardNavigation = useCallback(
@@ -4279,6 +4288,7 @@ export function PhaseGroupedSidebar() {
         {...phaseSidebarWorktreeRowProps(worktreeView, row.thread.worktreePath)}
         active={routeThreadKey === key}
         orderedThreadKeys={visibleThreadKeys}
+        readOpenThreadKey={readOpenThreadKey}
         jumpLabel={jumpLabelByKey.get(key) ?? null}
         renaming={renamingThreadKey === key}
         renameTitle={renameTitle}
@@ -4541,7 +4551,7 @@ export function PhaseGroupedSidebar() {
       />
       {/* Upstream removed SidebarSeparator; same classes inlined. */}
       <Separator className="mx-2 w-auto! bg-sidebar-border" data-sidebar="separator" />
-      <SidebarChromeFooter />
+      <SidebarChromeFooter isElectron={isElectron} />
       {activeVisibleRows.slice(0, 10).map((row) => (
         <SidebarThreadDetailPrewarmer
           key={`prewarm:${row.thread.environmentId}:${row.thread.id}`}

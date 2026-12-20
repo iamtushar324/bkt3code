@@ -17,6 +17,7 @@ import {
   createModelSelection,
   getProviderOptionDescriptors,
 } from "@t3tools/shared/model";
+import { useMessages } from "gt-react";
 
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { getProviderModelCapabilities } from "../../providerModels";
@@ -108,6 +109,7 @@ export function PermissionsDefaultRow() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["defaultRuntimeMode"]);
+  const messages = useMessages();
   const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
   return (
     <SettingsRow
@@ -126,7 +128,7 @@ export function PermissionsDefaultRow() {
           <SelectTrigger size="sm" aria-label="Default permissions">
             {!mixed && <PermissionIcon className="size-3.5 shrink-0 text-muted-foreground" />}
             <SelectValue>
-              {mixed ? "Mixed" : runtimeModeConfig[settings.defaultRuntimeMode].label}
+              {mixed ? "Mixed" : messages(runtimeModeConfig[settings.defaultRuntimeMode].label)}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -138,10 +140,10 @@ export function PermissionsDefaultRow() {
                   <div className="grid gap-0.5">
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                      {option.label}
+                      {messages(option.label)}
                     </span>
                     <span className="text-xs leading-4 text-muted-foreground">
-                      {option.description}
+                      {messages(option.description)}
                     </span>
                   </div>
                 </SelectItem>

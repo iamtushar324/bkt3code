@@ -12,11 +12,13 @@ import * as Socket from "effect/socket/Socket";
  * still delivers frames reaches a busy server, so the connection is slow, not
  * dead, and replacing it would only add load (TEC-1837).
  */
-export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>) =>
+export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>, enabled = true) =>
   Layer.effect(
     Socket.Socket,
     Effect.gen(function* () {
       const socket = yield* Socket.Socket;
+      // Without slowHostTolerance the socket stays upstream's, with no per-frame stamp.
+      if (!enabled) return socket;
       const markFrame = Clock.currentTimeMillis.pipe(
         Effect.flatMap((now) => Ref.set(lastFrameAt, now)),
       );
@@ -30,11 +32,14 @@ export const layerSocketFrameLiveness = (lastFrameAt: Ref.Ref<number>) =>
     }),
   );
 
-/** True when the session received a frame at or after `sinceMillis`. */
+/**
+ * True when the session received a frame after `sinceMillis`. A frame in the same
+ * millisecond as the probe start came before it, so a silent socket is not taken for busy.
+ */
 export const receivedFrameSince = (
   lastFrameAt: Effect.Effect<number> | undefined,
   sinceMillis: number,
 ): Effect.Effect<boolean> =>
   lastFrameAt === undefined
     ? Effect.succeed(false)
-    : Effect.map(lastFrameAt, (at) => at >= sinceMillis);
+    : Effect.map(lastFrameAt, (at) => at > sinceMillis);

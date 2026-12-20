@@ -1,7 +1,7 @@
 // T3-CUSTOM(expbkt3): durable client outbox shared by web, desktop, and mobile.
-import { withImplicitFastModeDefault } from "@t3tools/shared/model";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { normalizeQueuedCodexEffort, withImplicitFastModeDefault } from "@t3tools/shared/model";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 import { isTransportConnectionErrorMessage } from "../errors/transport.ts";
 import {
   clampFileAttachmentUploadBytes,
@@ -60,6 +60,24 @@ export class ThreadOutboxPersistenceError extends Schema.TaggedError<ThreadOutbo
 }
 
 type ClientTurnStartCommand = import("../operations/commands.ts").StartThreadTurnInput;
+
+// Mirrors the client launch bootstrap: a worktree send may omit its base branch while
+// Git status is pending, and may name a plain folder's base or tracked repositories.
+const QueuedThreadBootstrapSchema = Schema.Struct({
+  ...ThreadTurnStartBootstrap.fields,
+  existingThread: Schema.optional(Schema.Struct({ projectId: ProjectId, title: Schema.String })),
+  prepareWorktree: Schema.optional(
+    Schema.Struct({
+      requireWorktree: Schema.optional(Schema.Boolean),
+      projectCwd: Schema.String,
+      baseBranch: Schema.optional(Schema.String),
+      plainProjectBaseBranch: Schema.optional(Schema.String),
+      branch: Schema.optional(Schema.String),
+      startFromOrigin: Schema.optional(Schema.Boolean),
+      repositories: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String }))),
+    }),
+  ),
+});
 
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
@@ -138,7 +156,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   freshContext: Schema.optional(Schema.Boolean),
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
-  bootstrap: Schema.optional(ThreadTurnStartBootstrap),
+  bootstrap: Schema.optional(QueuedThreadBootstrapSchema),
   sourceProposedPlan: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
   titleSeed: Schema.optional(Schema.String),
   creation: Schema.optional(QueuedThreadCreationSchema),
@@ -251,19 +269,22 @@ export function resolveQueuedThreadSettings(
   thread: ThreadSettingsSnapshot,
   providers: ReadonlyArray<
     Pick<ServerProvider, "instanceId" | "showInteractionModeToggle"> & {
+      readonly driver?: ServerProvider["driver"];
       readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "capabilities">>;
     }
   > = [],
 ): ThreadSettingsSnapshot {
-  const modelSelection = withImplicitFastModeSelection(
-    message.modelSelection ?? thread.modelSelection,
-    providers,
-  );
-  const provider = providers.find(
-    (candidate) => candidate.instanceId === modelSelection.instanceId,
-  );
+  const selection = message.modelSelection ?? thread.modelSelection;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
   return {
-    modelSelection,
+    // Upstream #55144: a queued Codex turn keeps Persistent like other reasoning efforts.
+    modelSelection:
+      provider?.driver === "codex"
+        ? normalizeQueuedCodexEffort(
+            selection,
+            provider.models.find((model) => model.slug === selection.model)?.capabilities,
+          )
+        : withImplicitFastModeSelection(selection, providers),
     runtimeMode: message.runtimeMode ?? thread.runtimeMode,
     interactionMode:
       provider?.showInteractionModeToggle === false
@@ -387,9 +408,9 @@ export function resolveThreadOutboxDispatchStep(input: {
   /** Null while the environment's server config has not synced yet. */
   readonly serverConfig: { readonly maxFileUploadBytes: number | undefined } | null;
   /** Resolves the restore reason in the client's language. */
-  readonly resolve?: MFunctionType;
+  readonly resolve?: M;
 }): ThreadOutboxDispatchStep {
-  const resolve = input.resolve ?? mFallback;
+  const resolve = input.resolve ?? mSource;
   if (input.deliveryAction !== "send") {
     return { step: input.deliveryAction };
   }
@@ -476,9 +497,6 @@ export function resolveThreadOutboxFailureAction(input: {
   readonly error: unknown;
   readonly interrupted: boolean;
 }): ThreadOutboxFailureAction {
-  return input.stage === "settings-sync" ||
-    input.interrupted ||
-    shouldRetryThreadOutboxDelivery(input.error)
-    ? "retry"
-    : "fail";
+  // A rejected command ID is answered from its stored receipt, so only transport failures can heal.
+  return input.interrupted || shouldRetryThreadOutboxDelivery(input.error) ? "retry" : "fail";
 }

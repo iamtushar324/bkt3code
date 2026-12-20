@@ -1,7 +1,7 @@
 // A background subagent that ends while no T3 turn runs completes its card at
 // once, through the turn that settled last, instead of waiting for a
 // continuation run to drain its notification. The harness follows the wake
-// harness in ClaudeAdapterV2.test.ts.
+// harness in ClaudeAdapter.test.ts.
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -32,23 +32,23 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import {
-  ProviderAdapterV2RuntimePolicy,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2TurnInput,
+  ProviderAdapterRuntimePolicy,
+  type ProviderAdapterEvent,
+  type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderContinuationRequest } from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 
 const NATIVE_SESSION = "native-thread-claude-subagent-end";
 const CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)({});
 const MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  instanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
   model: "claude-sonnet-4-6",
   options: [{ id: "effort", value: "ultrathink" }],
 } satisfies ModelSelection;
-const RUNTIME_POLICY = ProviderAdapterV2RuntimePolicy.make({
+const RUNTIME_POLICY = ProviderAdapterRuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
@@ -65,7 +65,7 @@ function makeAppThread(input: {
     id: input.threadId,
     projectId: ProjectId.make(`project-${input.threadId}`),
     title: "Claude subagent end test",
-    providerInstanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+    providerInstanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
     modelSelection: MODEL_SELECTION,
     runtimeMode: "full-access",
     interactionMode: "default",
@@ -96,7 +96,7 @@ function makeTurnInput(input: {
   readonly providerTurnOrdinal: number;
   // A continuation run attaches to the wake output Claude already produced.
   readonly continuation?: boolean;
-}): ProviderAdapterV2TurnInput {
+}): ProviderAdapterTurnInput {
   const continuation = input.continuation === true;
   return {
     appThread: makeAppThread(input),
@@ -240,10 +240,10 @@ const makeHarness = Effect.gen(function* () {
   const sdkMessages = yield* Queue.unbounded<SDKMessage>();
   const processedMessages = new WeakMap<SDKMessage, Deferred.Deferred<void>>();
   const continuationRequests: Array<ProviderContinuationRequest> = [];
-  const events: Array<ProviderAdapterV2Event> = [];
-  const eventReceipts = yield* Queue.unbounded<ProviderAdapterV2Event>();
-  const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
-    instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+  const events: Array<ProviderAdapterEvent> = [];
+  const eventReceipts = yield* Queue.unbounded<ProviderAdapterEvent>();
+  const adapter = yield* ClaudeAdapter.makeClaudeAdapter({
+    instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
     settings: CLAUDE_SETTINGS,
     environment: {},
     attachmentsDir: yield* fileSystem.makeTempDirectoryScoped({
@@ -335,8 +335,8 @@ const makeHarness = Effect.gen(function* () {
   // Takes emitted events in order until one matches, so every event before
   // it is already in `events`.
   const awaitEvent = (
-    predicate: (event: ProviderAdapterV2Event) => boolean,
-  ): Effect.Effect<ProviderAdapterV2Event> =>
+    predicate: (event: ProviderAdapterEvent) => boolean,
+  ): Effect.Effect<ProviderAdapterEvent> =>
     Queue.take(eventReceipts).pipe(
       Effect.flatMap((event) => (predicate(event) ? Effect.succeed(event) : awaitEvent(predicate))),
     );
@@ -356,17 +356,17 @@ const makeHarness = Effect.gen(function* () {
   };
 });
 
-const isTurnTerminal = (event: ProviderAdapterV2Event) => event.type === "turn.terminal";
-const isProgressEvent = (description: string) => (event: ProviderAdapterV2Event) =>
+const isTurnTerminal = (event: ProviderAdapterEvent) => event.type === "turn.terminal";
+const isProgressEvent = (description: string) => (event: ProviderAdapterEvent) =>
   event.type === "subagent.updated" && event.subagent.progress === description;
 
-const subagentUpdates = (events: ReadonlyArray<ProviderAdapterV2Event>, taskId: string) =>
+const subagentUpdates = (events: ReadonlyArray<ProviderAdapterEvent>, taskId: string) =>
   events.flatMap((event) =>
     event.type === "subagent.updated" && event.subagent.nativeTaskRef?.nativeId === taskId
       ? [event.subagent]
       : [],
   );
-const subagentNodeStatuses = (events: ReadonlyArray<ProviderAdapterV2Event>, taskId: string) =>
+const subagentNodeStatuses = (events: ReadonlyArray<ProviderAdapterEvent>, taskId: string) =>
   events.flatMap((event) =>
     event.type === "node.updated" &&
     event.node.kind === "subagent" &&
@@ -374,7 +374,7 @@ const subagentNodeStatuses = (events: ReadonlyArray<ProviderAdapterV2Event>, tas
       ? [event.node.status]
       : [],
   );
-const subagentCardStatuses = (events: ReadonlyArray<ProviderAdapterV2Event>, taskId: string) =>
+const subagentCardStatuses = (events: ReadonlyArray<ProviderAdapterEvent>, taskId: string) =>
   events.flatMap((event) =>
     event.type === "turn_item.updated" &&
     event.turnItem.type === "subagent" &&
@@ -382,7 +382,7 @@ const subagentCardStatuses = (events: ReadonlyArray<ProviderAdapterV2Event>, tas
       ? [event.turnItem.status]
       : [],
   );
-const toolCallStatuses = (events: ReadonlyArray<ProviderAdapterV2Event>, toolUseId: string) =>
+const toolCallStatuses = (events: ReadonlyArray<ProviderAdapterEvent>, toolUseId: string) =>
   events.flatMap((event) =>
     event.type === "turn_item.updated" && event.turnItem.nativeItemRef?.nativeId === toolUseId
       ? [`${event.turnItem.type}:${event.turnItem.status}`]
@@ -392,7 +392,7 @@ const withoutRepeats = <A>(values: ReadonlyArray<A>) =>
   values.filter((value, index) => value !== values[index - 1]);
 // Anything stored for a subagent's card, node, child thread or its calls.
 const touchesSubagent = (
-  event: ProviderAdapterV2Event,
+  event: ProviderAdapterEvent,
   taskId: string,
   childThreadId: string | null | undefined,
 ) => {
@@ -413,7 +413,7 @@ const touchesSubagent = (
   }
 };
 
-describe("ClaudeAdapterV2 subagent ends between turns", () => {
+describe("ClaudeAdapter subagent ends between turns", () => {
   const LAUNCH_ATTEMPT = RunAttemptId.make("attempt-claude-subagent-end-1");
   const CONTINUATION_ATTEMPT = RunAttemptId.make("attempt-claude-subagent-end-2");
 
@@ -501,11 +501,8 @@ describe("ClaudeAdapterV2 subagent ends between turns", () => {
         assert.equal(harness.terminalCount(), 1);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -614,11 +611,8 @@ describe("ClaudeAdapterV2 subagent ends between turns", () => {
         assert.equal(harness.terminalCount(), 1);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -678,11 +672,8 @@ describe("ClaudeAdapterV2 subagent ends between turns", () => {
         assert.deepEqual(reviewUpdates.at(-1), shownAtEnd);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),
@@ -778,8 +769,8 @@ describe("ClaudeAdapterV2 subagent ends between turns", () => {
 
         // The resumed run's end is applied by the drain, after the re-open.
         const isReviewUpdate = (
-          event: ProviderAdapterV2Event,
-        ): event is Extract<ProviderAdapterV2Event, { type: "subagent.updated" }> =>
+          event: ProviderAdapterEvent,
+        ): event is Extract<ProviderAdapterEvent, { type: "subagent.updated" }> =>
           event.type === "subagent.updated" &&
           event.subagent.nativeTaskRef?.nativeId === REVIEW_TASK_ID;
         const continuationStart = harness.events.findIndex(
@@ -801,11 +792,8 @@ describe("ClaudeAdapterV2 subagent ends between turns", () => {
         assert.isAbove(resumedEnd, reopened);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),

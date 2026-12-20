@@ -1,6 +1,8 @@
 // T3-CUSTOM(expbkt3): a released provider session settles the subagents it leaves open.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   NodeId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Subagent,
@@ -23,20 +25,22 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2,
+  type ProviderAdapterEvent,
+  type ProviderAdapter,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -239,14 +243,14 @@ function fixture(
   const written: Array<OrchestrationV2DomainEvent> = [];
   /** Threads whose full recovery read ran, in order. */
   const recoveryReads: Array<ThreadId> = [];
-  const adapter: ProviderAdapterV2["Service"] = {
+  const adapter: ProviderAdapter["Service"] = {
     instanceId,
     driver: sessionDriver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
-        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
         const unused = () =>
           Effect.fail(
             new ProviderAdapterProtocolError({ driver: sessionDriver, detail: "unused" }),
@@ -262,7 +266,7 @@ function fixture(
             status: "ready" as const,
             cwd: "/tmp",
             model: "test",
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
             createdAt: epoch,
             updatedAt: epoch,
             lastError: null,
@@ -283,15 +287,16 @@ function fixture(
   const layer = ProviderSessionManager.layerWithOptions({
     // The clock moves in these tests; idle release must not run on its own.
     idleTimeoutMs: 24 * 60 * 60 * 1000,
-    configureMcp: false,
   }).pipe(
     Layer.provide(
       // The manager forwards command output through the hub, fed by the same mocks.
       CommandOutputHub.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            IdAllocator.layer,
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
             ProviderInstallationGate.layer,
+            ThreadCommandExecutor.layer,
+            ThreadViewers.layer,
             FileSystem.layerNoop({}),
             ProviderAdapterRegistry.layerSingle(adapter),
             Layer.mock(EventSink.EventSinkV2)({
@@ -303,6 +308,10 @@ function fixture(
             }),
             Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({}),
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getThread: (threadId) =>
+                Effect.fail(new ProjectionStore.ProjectionStoreThreadNotFoundError({ threadId })),
+              // Upstream's open checks for a deleted thread; these threads have no app row.
+              findThread: () => Effect.succeed(null),
               getThreadRecords: (threadId) =>
                 Effect.succeed({
                   thread: { id: threadId },
@@ -329,7 +338,25 @@ function fixture(
                   : Effect.succeed(found);
               },
             }),
+            // Every open now issues an MCP credential; these tests only need one to exist.
             Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              inspectUpstreamServers: () => Effect.undefined,
+              resolve: () => Effect.undefined,
+              issue: (request) =>
+                Effect.succeed({
+                  config: {
+                    environmentId: EnvironmentId.make("environment"),
+                    threadId: request.threadId,
+                    providerInstanceId: request.providerInstanceId,
+                    providerSessionId: `credential-${request.threadId}`,
+                    actorUserId: request.actorUserId ?? null,
+                    endpoint: "http://localhost/mcp",
+                    authorizationHeader: `Bearer credential-${request.threadId}`,
+                    upstreamServers: [],
+                    browserToolsAvailable: false,
+                  },
+                  expiresAt: Number.MAX_SAFE_INTEGER,
+                }),
               revokeThread: () => Effect.void,
               revokeProviderSession: () => Effect.void,
             }),

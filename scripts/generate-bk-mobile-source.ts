@@ -7,8 +7,8 @@
  * write-token jobs only publish the resulting JSON onto GitHub releases; they
  * never execute branch code while holding contents:write.
  */
-// @effect-diagnostics nodeBuiltinImport:off - a release artifact generator, not app runtime code.
-// @effect-diagnostics globalConsole:off - plain CLI output, no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- a release artifact generator, not app runtime code.
+// oxlint-disable effecttsgo/global-console -- plain CLI output, no Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

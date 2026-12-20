@@ -19,7 +19,7 @@ import {
 } from "../sourceControl/SourceControlProfileService.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { makePullRequestWatchOwnerExecution } from "./forkPullRequestWatchIdentity.expbkt3.ts";
-import { v2PullRequestThread } from "./testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread } from "../../testkit/PullRequestFixtures.ts";
 
 const threadId = ThreadId.make("thread:pr-watch-owner");
 const ownerUserId = UserId.make("user:pr-watch-owner");

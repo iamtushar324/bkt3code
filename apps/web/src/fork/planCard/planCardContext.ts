@@ -6,7 +6,8 @@
  */
 import type { LegendListRef } from "@legendapp/list/react";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
-import type { ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
+import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { createContext, type RefObject } from "react";
 
 import type { AssistantCitationTarget } from "../../components/chat/AssistantCitationSource";
@@ -18,7 +19,7 @@ export interface PlanCardTimeline {
   readonly threadRef: ScopedThreadRef | null;
   readonly citationRequest: AssistantCitationTarget | null;
   readonly listRef: RefObject<LegendListRef | null>;
-  readonly skills: ReadonlyArray<ServerProviderSkill>;
+  readonly skills: ReadonlyArray<ProviderMentionSkill>;
   readonly onRunShellCommand: ((command: string) => void) | undefined;
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
   readonly onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;

@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
-import { redactServerSettingsForClient } from "../serverSettings.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "./ServerEnvironment.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("shared host appearance", (it) => {
@@ -27,6 +27,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("shared host appe
         Effect.provide(
           ServerEnvironment.layer.pipe(
             Layer.provide(ServerSecretStore.layer),
+            // The environment reads its display name from the server settings.
+            Layer.provide(ServerSettings.layerTest()),
             Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
           ),
         ),
@@ -65,7 +67,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("shared host appe
         environmentAppearance: { nickname: "Lab", colorId: "pink" },
       });
       expect(
-        redactServerSettingsForClient(settings, { secretReferences: true }).environmentAppearance,
+        ServerSettings.redactServerSettingsForClient(settings, { secretReferences: true })
+          .environmentAppearance,
       ).toEqual({
         nickname: "Lab",
         colorId: "pink",

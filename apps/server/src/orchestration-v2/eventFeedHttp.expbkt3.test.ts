@@ -1,4 +1,4 @@
-import { makeForkCompatibilityTestLayer } from "./testkit/ForkCompatibility.expbkt3.ts";
+import { makeForkCompatibilityTestLayer } from "../../testkit/ForkCompatibility.expbkt3.ts";
 import {
   AuthSessionId,
   CommandId,

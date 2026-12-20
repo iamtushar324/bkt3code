@@ -1,6 +1,6 @@
 // T3-CUSTOM(expbkt3): keeps staging builds identifiable when upstream main
 // advances between nightly tags without relabeling them as an exact release.
-// @effect-diagnostics nodeBuiltinImport:off - standalone CI release helper.
+// oxlint-disable effecttsgo/node-builtin-import -- standalone CI release helper.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import { compareSemverVersions } from "@t3tools/shared/semver";

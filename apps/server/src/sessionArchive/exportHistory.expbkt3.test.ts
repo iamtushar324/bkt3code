@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import { ServerConfig } from "../config.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import { OrchestrationEngineService } from "../orchestration-v2/Services/OrchestrationEngine.ts";
-import { makeForkCompatibilityTestLayer } from "../orchestration-v2/testkit/ForkCompatibility.expbkt3.ts";
+import { makeForkCompatibilityTestLayer } from "../../testkit/ForkCompatibility.expbkt3.ts";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -89,6 +89,7 @@ it.layer(layer)("session archive export", (it) => {
       assert.deepEqual(
         result.exported.map((file) => file.threadId),
         ["thread-archived"],
+        JSON.stringify(result.failures),
       );
       const fs = yield* FileSystem.FileSystem;
       assert.isTrue(yield* fs.exists(result.exported[0]!.digestPath));

@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): execute the real V2 start path with only provider boundaries replaced.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, vi } from "vite-plus/test";
 import { it } from "@effect/vitest";
 import {
@@ -31,17 +32,20 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 vi.mock("../mcp/UserMcpProfileStore.ts", () => ({ isActiveExternalGrant: vi.fn() }));
 
@@ -223,7 +227,7 @@ function fixture(
           status: "ready",
           cwd: "/tmp",
           model: null,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -236,8 +240,16 @@ function fixture(
       Layer.mergeAll(
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent: write, write }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
-          getTurnStartContext: () => Effect.succeed({ ...projection, hasConversation: true }),
+          getTurnStartContext: () =>
+            Effect.succeed({
+              ...projection,
+              hasConversation: true,
+              omittedCompletedRuns: false,
+              routableSubagents: [],
+            }),
           getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+          // Upstream's start reads background items an earlier run left on the provider thread.
+          getInheritedBackgroundTurnItems: () => Effect.succeed([]),
           getRun: (_threadId, id) =>
             Effect.sync(() => projection.runs.find((candidate) => candidate.id === id)),
           // `start` reads the thread's worktree path to take the workspace lease;
@@ -290,8 +302,13 @@ function fixture(
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "no-script" }),
         }),
-        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({ pendingSetup: () => Effect.undefined }),
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+        BackgroundCompactionService.layer,
+        // No launch slot is passed, so only settling a denied start reaches the launches.
+        Layer.mock(DelegateLaunches.DelegateLaunches)({ finish: () => Effect.void }),
+        // The fixture thread has no worktree; its project has no root, so no lease is taken.
+        Layer.mock(ProjectStore.ProjectStoreV2)({ get: () => Effect.succeedNone }),
         layerNoTaskFolders,
         FileSystem.layerNoop({}),
         // The service resolves managed worktree paths at construction, as upstream's fixture provides.
@@ -299,7 +316,7 @@ function fixture(
         Layer.mock(ServerConfig.ServerConfig)({
           worktreesDir: "/tmp/worktrees",
         } as ServerConfig.ServerConfig["Service"]),
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
       ),
     ),
   );

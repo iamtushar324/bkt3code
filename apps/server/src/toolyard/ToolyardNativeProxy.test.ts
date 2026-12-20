@@ -1,5 +1,5 @@
 /** T3-CUSTOM(expbkt3): Native transport enforces the existing T3 owner boundary. */
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- drives the native proxy over real streams and temp files.
 import * as NodeStream from "node:stream";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

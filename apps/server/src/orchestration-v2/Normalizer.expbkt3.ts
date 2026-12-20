@@ -245,17 +245,19 @@ export const normalizeDispatchCommand = Effect.fn("Normalizer.normalizeDispatchC
 
           yield* fileSystem.makeDirectory(path.dirname(attachmentPath), { recursive: true }).pipe(
             Effect.mapError(
-              () =>
+              (cause) =>
                 new OrchestrationDispatchCommandError({
                   message: `Failed to create attachment directory for '${attachment.name}'.`,
+                  cause,
                 }),
             ),
           );
           yield* fileSystem.writeFile(attachmentPath, bytes).pipe(
             Effect.mapError(
-              () =>
+              (cause) =>
                 new OrchestrationDispatchCommandError({
                   message: `Failed to persist attachment '${attachment.name}'.`,
+                  cause,
                 }),
             ),
           );

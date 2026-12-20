@@ -48,7 +48,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
             ref={triggerRef}
             size={size}
             className="shrink-0"
-            aria-label={gt("More composer controls")}
+            aria-label={gt`More composer controls`}
             data-composer-shortcut={props.showPermissions ? "composer.mode" : undefined}
           />
         }
@@ -59,9 +59,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
         {/* T3-CUSTOM(expbkt3): plan mode stays available. */}
         {props.showInteractionModeToggle ? (
           <>
-            <div className="px-2 py-1.5 font-medium text-muted-foreground text-xs">
-              {gt("Mode")}
-            </div>
+            <div className="px-2 py-1.5 font-medium text-muted-foreground text-xs">{gt`Mode`}</div>
             <MenuRadioGroup
               value={props.interactionMode}
               onValueChange={(value) => {
@@ -69,8 +67,8 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
                 props.onToggleInteractionMode();
               }}
             >
-              <MenuRadioItem value="default">{gt("Chat")}</MenuRadioItem>
-              <MenuRadioItem value="plan">{gt("Plan")}</MenuRadioItem>
+              <MenuRadioItem value="default">{gt`Chat`}</MenuRadioItem>
+              <MenuRadioItem value="plan">{gt`Plan`}</MenuRadioItem>
             </MenuRadioGroup>
             {props.showPermissions ? <MenuDivider /> : null}
           </>

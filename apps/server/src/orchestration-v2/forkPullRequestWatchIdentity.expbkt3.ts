@@ -15,6 +15,9 @@ export const makePullRequestWatchOwnerExecution = Effect.gen(function* () {
     read: Effect.Effect<A, E, R>,
   ): Effect.fn.Return<A, E | SourceControlProfileError, R> {
     const thread = yield* projections.getThreadShell(threadId).pipe(
+      Effect.tapError((cause) =>
+        Effect.logWarning("Could not read the thread for its GitHub owner.", { threadId, cause }),
+      ),
       Effect.mapError(
         () =>
           new SourceControlProfileError({

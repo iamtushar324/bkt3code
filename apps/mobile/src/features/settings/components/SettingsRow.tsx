@@ -1,4 +1,5 @@
-import { useNavigation, useRoute } from "@react-navigation/native";
+// T3-CUSTOM(expbkt3): CommonActions, for the navigate call below.
+import { CommonActions, useNavigation, useRoute } from "@react-navigation/native";
 import { use, type ComponentProps } from "react";
 import { Platform } from "react-native";
 
@@ -37,7 +38,9 @@ export function SettingsRow(props: {
   const onPress = () => {
     if (props.target) {
       if (inList) openSettings(navigation, props.target);
-      else navigation.navigate(props.target);
+      // T3-CUSTOM(expbkt3): the fork's 26th target passes TypeScript's 25-member limit for
+      // matching a union argument to navigate's overloads; the plain action does the same.
+      else navigation.dispatch(CommonActions.navigate(props.target));
     } else if (props.fullScreenTarget) {
       navigation.navigate(props.fullScreenTarget);
     } else {

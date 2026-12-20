@@ -1,7 +1,9 @@
 // T3-CUSTOM(expbkt3): exercise process and credential boundaries with a real session manager.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
 import { expect, vi } from "vite-plus/test";
 import {
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   PersonalMcpIntegrationId,
   MessageId,
@@ -26,20 +28,22 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { isActiveExternalGrant } from "../mcp/UserMcpProfileStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2,
-  type ProviderAdapterV2Event,
+  type ProviderAdapter,
+  type ProviderAdapterEvent,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 
 vi.mock("../mcp/UserMcpProfileStore.ts", () => ({ isActiveExternalGrant: vi.fn() }));
 
@@ -77,7 +81,7 @@ function fixture(provider = "codex") {
     inspectionUnavailable: false,
     pendingPrompt: false,
     pendingWork: false,
-    events: undefined as Queue.Queue<ProviderAdapterV2Event, Cause.Done> | undefined,
+    events: undefined as Queue.Queue<ProviderAdapterEvent, Cause.Done> | undefined,
   };
   const issued: McpSessionRegistry.McpCredentialRequest[] = [];
   const thread = {
@@ -102,15 +106,15 @@ function fixture(provider = "codex") {
   vi.mocked(isActiveExternalGrant).mockImplementation((user, hash) =>
     Effect.succeed(state.grantActive && user === actor && hash === "original-grant"),
   );
-  const adapter: ProviderAdapterV2["Service"] = {
+  const adapter: ProviderAdapter["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
         state.opened++;
-        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
         state.events = events;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -130,7 +134,7 @@ function fixture(provider = "codex") {
             status: "ready" as const,
             cwd: "/tmp",
             model: "test",
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
             createdAt: now,
             updatedAt: now,
             lastError: null,
@@ -156,6 +160,7 @@ function fixture(provider = "codex") {
   const eventSink = Layer.mock(EventSink.EventSinkV2)({ write: () => Effect.succeed([]) });
   const projections = Layer.mock(ProjectionStore.ProjectionStoreV2)({
     getThread: () => Effect.succeed(thread as never),
+    findThread: () => Effect.succeed(thread as never),
     getThreadRecords: () =>
       Effect.succeed({
         thread,
@@ -177,8 +182,10 @@ function fixture(provider = "codex") {
   const layer = ProviderSessionManager.layerWithOptions({ idleTimeoutMs: 60_000 }).pipe(
     Layer.provide(
       Layer.mergeAll(
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         ProviderInstallationGate.layer,
+        ThreadCommandExecutor.layer,
+        ThreadViewers.layer,
         FileSystem.layerNoop({}),
         ProviderAdapterRegistry.layerSingle(adapter),
         eventSink,
@@ -188,7 +195,12 @@ function fixture(provider = "codex") {
         CommandOutputHub.layer.pipe(Layer.provide(Layer.merge(eventSink, projections))),
         Layer.mock(ServerSettings.ServerSettingsService)({
           getSettings: Effect.succeed({
-            experimental: { externalMcp: { enabled: true } },
+            // Upstream now resolves MCP servers and skills on every open, so start from defaults.
+            ...DEFAULT_SERVER_SETTINGS,
+            experimental: {
+              ...DEFAULT_SERVER_SETTINGS.experimental,
+              externalMcp: { ...DEFAULT_SERVER_SETTINGS.experimental.externalMcp, enabled: true },
+            },
             projectSettingsOverrides: {},
             enableAgentBrowserAccess: false,
             enableAgentDeviceAccess: false,
@@ -426,6 +438,7 @@ it.effect.each([false, true])(
         providerThread: { id: "provider-thread", nativeThreadRef: null },
         runOrdinal: 1,
         modelSelection: { model: "test-model" },
+        message: { attachments: [] },
       } as never);
       if (race) f.state.onInspect = start.pipe(Effect.orDie);
       else yield* start;

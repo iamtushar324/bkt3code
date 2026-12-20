@@ -39,6 +39,7 @@ import { owns } from "../wsV2Visibility.expbkt3.ts";
 import type { OrchestrationEventStore } from "../persistence/OrchestrationEventStore.ts";
 import type { ProjectService } from "../project/ProjectService.ts";
 import type { ProjectStoreV2 } from "./ProjectStore.ts";
+import type { ShellApplicationEvent } from "./ShellStream.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
 
 export class ShellFeedError extends Schema.TaggedError<ShellFeedError>()("ShellFeedError", {
@@ -790,17 +791,48 @@ export const readShellReplay = Effect.fnUntraced(function* <E>(input: {
       }
     }),
   );
+  return yield* readReplayEntries(threads, projects, input.reads);
+});
+
+/**
+ * The same read for a gap the shell change log already coalesced (`shellReplayFromChanges`), so a
+ * resume past the event caps reads one row per changed thread or project instead of the events.
+ */
+export const readShellReplayFromChanges = (input: {
+  readonly changes: ReadonlyArray<ShellApplicationEvent>;
+  readonly reads: ShellFeedReads;
+}) => {
+  const threads = new Map<ThreadId, number>();
+  const projects = new Map<ProjectId, { readonly sequence: number; readonly deleted: boolean }>();
+  for (const change of input.changes) {
+    if ("aggregateKind" in change) {
+      projects.set(change.aggregateId, {
+        sequence: change.sequence,
+        deleted: change.type === "project.deleted",
+      });
+    } else {
+      threads.set(change.event.threadId, change.sequence);
+    }
+  }
+  return readReplayEntries(threads, projects, input.reads);
+};
+
+const readReplayEntries = Effect.fnUntraced(function* (
+  threads: ReadonlyMap<ThreadId, number>,
+  projects: ReadonlyMap<ProjectId, { readonly sequence: number; readonly deleted: boolean }>,
+  reads: ShellFeedReads,
+) {
   const projectEntries = [...projects];
   const [shells, projectShells] = yield* Effect.all([
     threads.size === 0
       ? Effect.succeed(new Map<ThreadId, OrchestrationV2ThreadShell>())
-      : input.reads.readThreadShells([...threads.keys()]),
+      : reads.readThreadShells([...threads.keys()]),
     Effect.forEach(
       projectEntries,
       ([projectId, { deleted }]) =>
         deleted
           ? Effect.succeed(null)
-          : input.reads.getProject(projectId).pipe(Effect.map(Option.getOrNull)),
+          : reads.getProject(projectId).pipe(Effect.map(Option.getOrNull)),
       { concurrency: 8 },
     ),
   ]);

@@ -1,13 +1,10 @@
-// T3-CUSTOM(expbkt3): BEGIN — launch errors carry the same disposition.
 import {
   OrchestrationDispatchCommandError,
   OrchestrationV2ThreadLaunchError,
 } from "@t3tools/contracts";
-// T3-CUSTOM(expbkt3): END
 import * as Schema from "effect/Schema";
 
 const isOrchestrationDispatchCommandError = Schema.is(OrchestrationDispatchCommandError);
-// T3-CUSTOM(expbkt3): a launch refused for its proposed thread id needs a fresh id too.
 const isOrchestrationV2ThreadLaunchError = Schema.is(OrchestrationV2ThreadLaunchError);
 
 export function wasBootstrapThreadDeleted(error: unknown): boolean {
@@ -23,4 +20,8 @@ export function wasBootstrapThreadNotCreated(error: unknown): boolean {
   return (
     isOrchestrationDispatchCommandError(error) && error.bootstrapThreadDisposition === "not-created"
   );
+}
+
+export function wasLaunchThreadIdTaken(error: unknown): boolean {
+  return isOrchestrationV2ThreadLaunchError(error) && error.threadIdTaken === true;
 }

@@ -64,6 +64,7 @@ const tasks = buildPendingNewTasks({
     operableEnvironmentIds: new Set(),
     shellStatuses: new Map(),
     retryingMessageIds: {},
+    heldMessageIds: {},
   },
 });
 

@@ -1499,10 +1499,9 @@ const wait = Effect.fn("agentToolkit.wait")(function* (input: Tool.Parameters<ty
     if (input.sessions.length > 1) {
       sessions = yield* loadVisibleSessions(caller, { archived: false });
     }
-    const resolved: Array<SessionShell> = [];
-    for (const ref of input.sessions) {
-      resolved.push(yield* resolveSession({ caller, ref, nowMs, sessions }));
-    }
+    const resolved = yield* Effect.forEach(input.sessions, (ref) =>
+      resolveSession({ caller, ref, nowMs, sessions }),
+    );
     threadIds = new Set(resolved.map((shell) => shell.id));
     waitIds = [...threadIds];
   }

@@ -12,7 +12,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { OrchestratorV2 } from "./orchestration-v2/Orchestrator.ts";
 import { ProviderAdapterRegistryV2 } from "./orchestration-v2/ProviderAdapterRegistry.ts";
 import type { ShellFeedBatch, ShellFeedEntry } from "./orchestration-v2/ShellFeed.expbkt3.ts";
-import * as ProviderReplayHarness from "./orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
 import { type ActiveShellDelta, makeActiveShellView } from "./wsV2Visibility.expbkt3.ts";
 
 const owner = UserId.make("user:owner");

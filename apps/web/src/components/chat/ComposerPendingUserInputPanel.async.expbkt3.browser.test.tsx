@@ -41,7 +41,7 @@ function renderPanel(dismissible: boolean) {
       respondingRequestIds={[]}
       answers={{}}
       questionIndex={0}
-      onToggleOption={() => {}}
+      onToggleOption={() => false}
       onAdvance={() => {}}
       onDismiss={() => {}}
     />,
