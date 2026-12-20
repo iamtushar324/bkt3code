@@ -2099,8 +2099,9 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
           : undefined;
       // Read before replying: the range is budgeted above, and a prune pass during the read
       // publishes its boundary first, so the recheck below catches deleted rows.
+      // A cursor at the head missed nothing, so it reads no events, as upstream does.
       const replayed =
-        changed !== undefined
+        changed !== undefined || afterSequence >= highWater
           ? []
           : yield* applicationEvents
               .readApplicationEvents({
@@ -2148,7 +2149,13 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
           Effect.map((items) =>
             rpcInitialItems<OrchestrationV2ShellStreamItem>(
               input.requestCompletionMarker === true
-                ? [...items, { kind: "synchronized", throughSequence: highWater }]
+                ? [
+                    ...items,
+                    // Only a replayed gap certifies a cursor; an idle resume at the head has none.
+                    afterSequence < highWater
+                      ? { kind: "synchronized", throughSequence: highWater }
+                      : { kind: "synchronized" },
+                  ]
                 : items,
             ),
           ),

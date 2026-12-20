@@ -134,6 +134,8 @@ import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as EventSink from "./orchestration-v2/EventSink.ts";
 import { projectIdentitiesDigest } from "./orchestration-v2/ShellStream.ts";
+// T3-CUSTOM(expbkt3): an ended shared shell feed fails shell subscribers with this error.
+import { ShellFeedError } from "./orchestration-v2/ShellFeed.expbkt3.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -968,7 +970,20 @@ it.effect(
         },
       ) =>
         subscribeOrchestrationV2Shell(input).pipe(
-          Effect.flatMap(Stream.runCollect),
+          // T3-CUSTOM(expbkt3): BEGIN the empty event stream ends the fork's shared shell feed,
+          // which fails its subscribers so clients resynchronize; upstream's live tail just ends.
+          Effect.flatMap((stream) =>
+            stream.pipe(
+              Stream.catchIf(
+                (error) =>
+                  error.cause instanceof ShellFeedError &&
+                  error.cause.message === "The shell feed ended.",
+                () => Stream.empty,
+              ),
+              Stream.runCollect,
+            ),
+          ),
+          // T3-CUSTOM(expbkt3): END
           Effect.provideService(OrchestrationEventStore.OrchestrationEventStore, eventStore),
           provideServiceOverride(ThreadManagement.ThreadManagementService, {
             listActiveSubagentThreadIds: () => Effect.succeed([subagentId]),
@@ -1378,6 +1393,16 @@ it.live.each(["events", "changes", "live", "live-compact-deltas"] as const)(
           listActiveSubagentThreadIds: () => Effect.succeed([middle.id, child.id]),
           getThreadShell: (threadId) =>
             Effect.sync(() => rows().find((row) => row.id === threadId) ?? null),
+          // T3-CUSTOM(expbkt3): the fork's shared shell feed reads resume gaps and live rows here.
+          getThreadShells: (threadIds) =>
+            Effect.sync(
+              () =>
+                new Map(
+                  rows().flatMap((row) =>
+                    threadIds.includes(row.id) ? [[row.id, row] as const] : [],
+                  ),
+                ),
+            ),
           getShellSnapshot: (options) =>
             Effect.sync(() => ({
               schemaVersion: 1,
@@ -1662,7 +1687,9 @@ it.effect("shell enrichment loads only projects at refreshed workspace roots", (
       ids.slice(0, 2),
     );
     assert.deepEqual(refresh.resolvedRepositoryIdentityRoots, [workspaceRoot]);
-    assert.deepEqual(rowsRead, [64, 2], "startup and refresh project rows read");
+    // T3-CUSTOM(expbkt3): the shared shell feed reads every project's audience once when the
+    // server's feed starts, before this client's own startup read.
+    assert.deepEqual(rowsRead, [64, 64, 2], "startup and refresh project rows read");
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
 
