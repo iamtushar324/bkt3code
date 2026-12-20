@@ -2753,22 +2753,27 @@ export const make = Effect.gen(function* () {
         : null;
     return { headContext, lookup, skipReason };
   });
-  // A remote URL read under the repository fingerprint, so an unchanged sweep starts no git.
+  // A remote URL remembered under the repository fingerprint, so an unchanged sweep starts no
+  // git. Reads the remembered entry directly: the lookup already holds its background permit.
   const readFingerprintedRemoteUrl = Effect.fn("readFingerprintedRemoteUrl")(function* (
     cwd: string,
     branch: string,
     remoteName: string,
   ) {
+    const key = `remoteUrl\u0000${remoteName}`;
     const fingerprint = yield* gitStateFingerprints.read(cwd, branch);
-    if (fingerprint === null) return yield* readRemoteUrlNullable(cwd, remoteName);
-    return yield* rememberPrLookupGitState(
-      cwd,
-      `remoteUrl\u0000${remoteName}`,
-      false,
-      readRemoteUrl(cwd, remoteName),
-      undefined,
-      fingerprint,
-    ).pipe(Effect.orElseSucceed(() => null));
+    const remembered =
+      fingerprint === null ? undefined : prLookupGitStateByKey.get(`${cwd}\u0000${key}`);
+    const now = yield* Clock.currentTimeMillis;
+    if (
+      fingerprint !== null &&
+      remembered !== undefined &&
+      remembered.token === gitStateFingerprintToken(fingerprint, key) &&
+      now - remembered.readAtMs < Duration.toMillis(GIT_STATE_FINGERPRINT_MAX_AGE)
+    ) {
+      return remembered.value;
+    }
+    return yield* readRemoteUrlNullable(cwd, remoteName);
   });
   // T3-CUSTOM(expbkt3): END
 
