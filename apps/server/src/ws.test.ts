@@ -149,6 +149,9 @@ import {
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
 
+// T3-CUSTOM(expbkt3): the fork shell feed fails its subscribers when the event source ends.
+const isShellFeedError = Schema.is(ShellFeedError);
+
 it("sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes", () => {
   const base: ServerProvider = {
     instanceId: ProviderInstanceId.make("codex"),
@@ -976,8 +979,7 @@ it.effect(
             stream.pipe(
               Stream.catchIf(
                 (error) =>
-                  Schema.is(ShellFeedError)(error.cause) &&
-                  error.cause.message === "The shell feed ended.",
+                  isShellFeedError(error.cause) && error.cause.message === "The shell feed ended.",
                 () => Stream.empty,
               ),
               Stream.runCollect,
