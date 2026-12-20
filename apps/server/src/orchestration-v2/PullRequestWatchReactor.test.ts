@@ -544,8 +544,13 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         ),
       );
       yield* reactor.sweep;
-      assert.equal(reads, 2);
-      assert.deepEqual([...new Set(readOwners)].toSorted(), [...owners].toSorted());
+      // Earlier tests in the shared store can leave their own watch running.
+      const ownerReads = readOwners.filter(
+        (owner): owner is UserId => owner !== null && owners.includes(owner as UserId),
+      );
+      assert.isAtLeast(reads, 2);
+      assert.equal(ownerReads.length, 2);
+      assert.deepEqual([...new Set(ownerReads)].toSorted(), [...owners].toSorted());
       // The suite shares one store: end these watches so later sweeps do not read them.
       for (const threadId of threadIds) {
         yield* orchestrator.dispatch({

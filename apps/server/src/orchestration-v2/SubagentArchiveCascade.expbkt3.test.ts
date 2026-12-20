@@ -234,7 +234,8 @@ it.effect(
     ).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("deleting a parent archives its provider subagents", () =>
+// Upstream's delete also deletes the parent's subagents, so the cascade finds nothing left to move.
+it.effect("deleting a parent leaves none of its provider subagents active", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -255,18 +256,16 @@ it.effect("deleting a parent archives its provider subagents", () =>
       yield* cascade.start();
       yield* cascade.drain;
 
-      const subagentArchived = yield* nextEvent(subagent.id, "thread.archived");
       yield* orchestrator.dispatch({
         type: "thread.delete",
         commandId: CommandId.make("command:delete-parent"),
         threadId: parent.id,
       });
-      const stored = yield* Fiber.join(subagentArchived);
       yield* cascade.drain;
 
-      assert.isTrue(commandIdOf(stored).startsWith("server:subagent-archive-cascade:"));
       assert.isNull(yield* orchestrator.getThreadShell(parent.id));
-      assert.isTrue(yield* isArchived(subagent.id));
+      const remaining = yield* orchestrator.getThreadShell(subagent.id);
+      assert.isTrue(remaining === null || remaining.archivedAt !== null);
     }),
   ).pipe(Effect.provide(layerTest)),
 );
