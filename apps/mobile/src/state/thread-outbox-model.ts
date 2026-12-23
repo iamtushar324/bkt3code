@@ -6,7 +6,7 @@ import {
   type QueuedThreadCreation as SharedQueuedThreadCreation,
 } from "@t3tools/client-runtime/outbox";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
-import { m } from "../i18n/messages";
+import type { M } from "gt-react-native";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 export * from "@t3tools/client-runtime/outbox";
 export type QueuedThreadCreation = SharedQueuedThreadCreation;
@@ -14,11 +14,17 @@ export interface QueuedThreadMessage extends Omit<SharedQueuedThreadMessage, "at
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly dispatchMode?: ComposerDispatchMode;
 }
-// T3-CUSTOM(expbkt3): restore reasons resolve in the app's language, as upstream's mobile model did.
+// T3-CUSTOM(expbkt3): upstream's delivery resolves a restore reason later, with the app's messages.
 export function resolveThreadOutboxDispatchStep(
-  input: Parameters<typeof resolveSharedThreadOutboxDispatchStep>[0],
+  input: Omit<Parameters<typeof resolveSharedThreadOutboxDispatchStep>[0], "resolve">,
 ) {
-  return resolveSharedThreadOutboxDispatchStep({ resolve: m, ...input });
+  const step = resolveSharedThreadOutboxDispatchStep(input);
+  if (step.step !== "restore") return step;
+  const reason = (m: M): string => {
+    const localized = resolveSharedThreadOutboxDispatchStep({ ...input, resolve: m });
+    return localized.step === "restore" ? localized.reason : step.reason;
+  };
+  return { step: "restore" as const, reason };
 }
 
 // T3-CUSTOM(expbkt3): recover native draft metadata from the shared durable schema.

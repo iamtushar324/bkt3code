@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
+// oxlint-disable effecttsgo/node-builtin-import -- fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 /** T3-CUSTOM(expbkt3): durable, owner-bound session webhook lifecycle and receipts. */
 import { CommandId, MessageId, ThreadId, UserId } from "@t3tools/contracts";
 import {

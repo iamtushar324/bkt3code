@@ -622,6 +622,11 @@ export const AuthCreatePairingCredentialInput = Schema.Union([
     ...pairingCredentialFields,
     access: Schema.optionalKey(AuthMcpClientAccess),
     purpose: Schema.optionalKey(Schema.Undefined),
+    /**
+     * Only a proof from the requesting session's own DPoP key can redeem the code, so a code
+     * read off a plain-HTTP network is useless to anyone else. Hosts advertise `sessionKeyPairing`.
+     */
+    bindToSessionKey: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     ...pairingCredentialFields,
@@ -637,6 +642,8 @@ export const AuthSessionState = Schema.Struct({
   scopes: Schema.optionalKey(AuthEnvironmentScopes),
   permissions: authScopeResponseFields.permissions,
   sessionMethod: Schema.optionalKey(ServerAuthSessionMethod),
+  /** This client's own session, so it can tell what it did from what another client did. */
+  sessionId: Schema.optionalKey(AuthSessionId),
   expiresAt: Schema.optionalKey(Schema.DateTimeUtc),
   // T3-CUSTOM(expbkt3): the acting operator, absent outside team mode. A client
   // with no ClerkProvider (the BK desktop, paired by credential) reads its own

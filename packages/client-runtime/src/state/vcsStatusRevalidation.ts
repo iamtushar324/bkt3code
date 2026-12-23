@@ -1,5 +1,6 @@
-// @effect-diagnostics globalTimers:off - The wake debounce runs in an atom subscription, outside an Effect runtime.
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts"; // T3-CUSTOM(expbkt3): ThreadId scopes the refresh to its source-control profile.
+// oxlint-disable effecttsgo/global-timers -- The wake debounce runs in an atom subscription, outside an Effect runtime.
+// T3-CUSTOM(expbkt3): ThreadId scopes the refresh to its source-control profile.
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import { type AtomCommand, type AtomCommandResult, runAtomCommand } from "./runtime.ts";
@@ -16,17 +17,21 @@ export interface VcsStatusRevalidationTarget {
  * `subscribeWake` (debounced) and whenever `connected`, if given, is true on
  * mount or turns true. Listening ends with the last subscriber.
  */
-export function createVcsStatusRevalidationAtomFamily<R>(input: {
-  readonly refreshStatus: AtomCommand<
+export function createVcsStatusRevalidationAtomFamily<
+  R,
+  // T3-CUSTOM(expbkt3): default input widened with an optional thread id.
+  TInput extends { readonly cwd: string } = {
+    readonly cwd: string;
     // T3-CUSTOM(expbkt3): refresh input takes an optional thread id.
-    {
-      readonly environmentId: EnvironmentId;
-      // T3-CUSTOM(expbkt3): optional thread id so the refresh honors its source-control profile.
-      readonly input: { readonly cwd: string; readonly threadId?: ThreadId };
-    },
+    readonly threadId?: ThreadId;
+  },
+>(input: {
+  readonly refreshStatus: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: TInput },
     R,
     unknown
   >;
+  readonly makeInput?: (cwd: string) => TInput;
   readonly connected?: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly subscribeWake?: (wake: () => void) => () => void;
   readonly wakeDebounceMs?: number;
@@ -39,10 +44,15 @@ export function createVcsStatusRevalidationAtomFamily<R>(input: {
     // T3-CUSTOM(expbkt3): END
 
     const refresh = async (registry: AtomRegistry.AtomRegistry) => {
+      const refreshInput = (input.makeInput?.(cwd) ?? { cwd }) as TInput;
       const result = await runAtomCommand(
         registry,
         input.refreshStatus,
-        { environmentId, input: { cwd, ...(threadId ? { threadId } : {}) } }, // T3-CUSTOM(expbkt3)
+        // T3-CUSTOM(expbkt3): optional thread id so the refresh honors its source-control profile.
+        {
+          environmentId,
+          input: (threadId ? { ...refreshInput, threadId } : refreshInput) as TInput,
+        },
         { reportFailure: false },
       );
       input.onRefreshed?.(result);

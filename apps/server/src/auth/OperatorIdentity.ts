@@ -120,6 +120,8 @@ export const issuePairingCredentialForPrincipal = Effect.fn(
    * shortens the session it produces. See `SelfServicePairing.ts`.
    */
   readonly selfIssued?: boolean;
+  /** Upstream's session-key binding: only a proof from this key redeems the code. */
+  readonly proofKeyThumbprint?: string;
 }) {
   const issued = yield* input.serverAuth.createPairingLink({
     scopes: input.scopes,
@@ -129,6 +131,7 @@ export const issuePairingCredentialForPrincipal = Effect.fn(
       ? { requiresProofOfPossession: true, ttl: PROOF_OF_POSSESSION_PAIRING_TTL }
       : {}),
     ...(input.selfIssued ? { selfIssued: true } : {}),
+    ...(input.proofKeyThumbprint ? { proofKeyThumbprint: input.proofKeyThumbprint } : {}),
   });
   return {
     id: issued.id,

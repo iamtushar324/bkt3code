@@ -38,6 +38,7 @@ import {
   type ThreadCustomGroupNotificationMode,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { mSource } from "gt-react-native";
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { Alert, FlatList, Pressable, View } from "react-native";
@@ -54,12 +55,13 @@ import { useSavedRemoteConnections } from "../../state/use-remote-environment-re
 import { usePendingNewTasks, type PendingDraftTask } from "../../state/use-pending-new-tasks";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { usePendingTaskListActions } from "../home/usePendingTaskListActions";
-import { ThreadListV2PendingRow } from "../threads/thread-list-v2-items";
+import { ThreadListPendingRow } from "../threads/thread-list-items";
+import { useThreadRowLayout } from "../threads/thread-row-layout";
 import { useEnvironmentAppearances } from "../environments/useEnvironmentAppearance";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadListActions } from "../home/useThreadListActions";
-import { resolveThreadListV2SnoozeMenuSelection } from "../threads/threadListV2";
+import { resolveThreadListSnoozeMenuSelection } from "../threads/threadList";
 import { PhaseSidebarCounters } from "./PhaseSidebarCounters";
 import { PhaseSidebarFilterSheet } from "./PhaseSidebarFilterSheet";
 import {
@@ -147,6 +149,7 @@ export function PhaseSidebarPane(props: {
   );
   const { savedConnectionsById } = useSavedRemoteConnections();
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
+  const rowLayout = useThreadRowLayout();
   // One draft row stays swiped open at a time, as in the thread sidebar.
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const handleSwipeableWillOpen = useCallback((methods: SwipeableMethods) => {
@@ -162,7 +165,7 @@ export function PhaseSidebarPane(props: {
   }, []);
   const renderDraftRow = useCallback(
     (draft: PendingDraftTask) => (
-      <ThreadListV2PendingRow
+      <ThreadListPendingRow
         environmentLabel={
           Object.keys(savedConnectionsById).length > 1
             ? (savedConnectionsById[draft.environmentId]?.environmentLabel ?? null)
@@ -176,6 +179,8 @@ export function PhaseSidebarPane(props: {
         pane="screen"
         pendingTask={draft}
         project={projectByKey.get(scopedProjectKey(draft.environmentId, draft.projectId)) ?? null}
+        projectIconFallbacks={undefined}
+        rowLayout={rowLayout}
         showPendingDivider={false}
         showTrailingDivider={false}
       />
@@ -187,6 +192,7 @@ export function PhaseSidebarPane(props: {
       machineByEnvironmentId,
       openPendingTask,
       projectByKey,
+      rowLayout,
       savedConnectionsById,
     ],
   );
@@ -366,12 +372,15 @@ export function PhaseSidebarPane(props: {
         return;
       }
       if (actionId.startsWith("snooze:")) {
-        const selection = resolveThreadListV2SnoozeMenuSelection({
-          event: actionId,
-          displayedPresets: resolveSnoozePresets(new Date()),
-          now: new Date(),
-          presets: undefined,
-        });
+        const selection = resolveThreadListSnoozeMenuSelection(
+          {
+            event: actionId,
+            displayedPresets: resolveSnoozePresets(new Date()),
+            now: new Date(),
+            presets: undefined,
+          },
+          mSource,
+        );
         if (selection._tag === "selected") {
           void snoozeThread(thread, selection.preset.snoozedUntil);
         } else if (selection._tag === "expired") {

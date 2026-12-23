@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): upstream PR watches must retain named-session access rules.
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId, UserId } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -10,12 +11,15 @@ import * as Stream from "effect/Stream";
 
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
 import { OrchestrationAccessControl } from "../../../orchestration-v2/Services/AccessControl.ts";
-import { v2PullRequestThread } from "../../../orchestration-v2/testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread } from "../../../../testkit/PullRequestFixtures.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
+import * as WorkspaceFolders from "../../../workspace/WorkspaceFolders.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
@@ -69,8 +73,13 @@ const makeHarness = Effect.fn("makeForkWatchHarness")(function* (
           });
         }),
     }),
-    Layer.mock(PullRequestService.PullRequestService)({}),
+    Layer.mock(PullRequestService.PullRequestService)({ pollsChecks: () => false }),
     Layer.mock(GitManager.GitManager)({}),
+    // Upstream's handlers now also take these at construction; watches never call them.
+    Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
+    NodeServices.layer,
+    ServerSettings.layerTest(),
     // Upstream moved the watch write into this service; the handler authorizes the target first.
     Layer.mock(PullRequestWatchService.PullRequestWatchService)({
       setWatching: ({ threadId, watching }) =>

@@ -9,17 +9,17 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { OrchestratorV2 } from "./Orchestrator.ts";
 import { layerFromAdapters } from "./ProviderAdapterRegistry.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 
 const providerInstanceId = ProviderInstanceId.make("codex");
 const registry = layerFromAdapters([
   {
     instanceId: providerInstanceId,
     driver: ProviderDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
     openSession: () => Effect.die("Provider execution is outside this test."),
   },
@@ -43,7 +43,7 @@ const create = (threadId: ThreadId) => ({
 it.layer(
   layerWithRegistry({ name: "default-custom-group" }, registry, {
     runEffectWorker: false,
-    serverSettings: {
+    settings: {
       threadCustomGroups: { backlog: { label: "Backlog" }, ops: { label: "Ops" } },
       defaultThreadCustomGroup: "BACKLOG",
     },

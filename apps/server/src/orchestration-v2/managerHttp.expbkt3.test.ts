@@ -1,5 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
+// oxlint-disable effecttsgo/node-builtin-import -- fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 /** T3-CUSTOM(expbkt3): manager routes use native V2 persistence and run receipts. */
+import * as PlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
@@ -30,7 +31,7 @@ import * as Profiles from "../mcp/UserMcpProfileStore.ts";
 import { layer as OrchestrationEventStoreLive } from "../persistence/OrchestrationEventStore.ts";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { layer as OrchestrationCommandReceiptRepositoryLive } from "../persistence/OrchestrationCommandReceipts.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import { EventSinkV2 } from "./EventSink.ts";
@@ -40,9 +41,9 @@ import { planProjectCommand } from "./ProjectCommands.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Recovery from "./ProviderRuntimeRecoveryService.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 import { managerRouteLayer } from "./managerHttp.expbkt3.ts";
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const owner = UserId.make("owner");
@@ -96,10 +97,10 @@ const registryLayer = Layer.effect(
 const adapter = {
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("HTTP contract tests must not start provider processes"),
-} as ProviderAdapterV2["Service"];
+} as ProviderAdapter["Service"];
 const database = SqlitePersistenceMemory;
 const native = layerWithRegistry(
   { name: "manager-http" },
@@ -122,7 +123,7 @@ const services = Layer.mergeAll(native, stores, registryLayer).pipe(
   ),
   Layer.provideMerge(database),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-manager-v2-" })),
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, PlatformCrypto.layer)),
 );
 const setup = Effect.gen(function* () {
   yield* HttpRouter.serve(managerRouteLayer, { disableListenLog: true, disableLogger: true }).pipe(
@@ -487,7 +488,12 @@ it.effect(
       Effect.provide(
         Layer.mergeAll(
           NodeHttpServer.layerTest,
-          Recovery.layer.pipe(Layer.provideMerge(services), Layer.provide(IdAllocator.layer)),
+          // The harness runtime already builds Recovery.layer against its own settings; a fresh
+          // instance reads the settings this test changes instead of the memoized one.
+          Layer.fresh(Recovery.layer).pipe(
+            Layer.provideMerge(services),
+            Layer.provide(IdAllocator.layer.pipe(Layer.provide(PlatformCrypto.layerSecureRandom))),
+          ),
         ),
       ),
     ),

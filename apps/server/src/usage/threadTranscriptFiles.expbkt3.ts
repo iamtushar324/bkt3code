@@ -15,7 +15,7 @@
  * - Grok: the layout is not keyed by id here, so it keeps the full
  *   `updates.jsonl` walk.
  */
-// @effect-diagnostics nodeBuiltinImport:off - mirrors usageTranscriptReader's plain fs walk.
+// oxlint-disable effecttsgo/node-builtin-import -- mirrors usageTranscriptReader's plain fs walk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
@@ -98,7 +98,7 @@ export async function listThreadTranscriptFiles(input: {
   // A thread read is best-effort like the walks above, so unreadable paths are
   // dropped rather than surfaced; the window scan reports `failedPaths` itself.
   const { files } = await listTranscriptFiles(
-    input.dir,
+    [input.dir],
     input.sinceMs,
     input.fileName === undefined ? undefined : { fileName: input.fileName },
   );

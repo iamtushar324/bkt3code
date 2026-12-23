@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
+// oxlint-disable effecttsgo/node-builtin-import -- fork code still hashes with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 /** T3-CUSTOM(expbkt3): durable receiver, access boundaries and receipt recovery. */
 import { NodeHttpServer } from "@effect/platform-node";
 import { HttpRouter, HttpClient, HttpClientRequest } from "effect/http";

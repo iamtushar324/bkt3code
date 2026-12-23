@@ -1,5 +1,5 @@
 // T3-CUSTOM(expbkt3): route-independent delivery of auth-scoped persisted turns.
-// @effect-diagnostics globalTimers:off - This React lifecycle runner owns and disposes its callback timers outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- This React lifecycle runner owns and disposes its callback timers outside an Effect runtime.
 import type { CommandId, EnvironmentId } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,

@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): retained BK behavior at the native V2 boundary.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -29,7 +30,8 @@ import * as Stream from "effect/Stream";
 import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -41,7 +43,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import type { ProviderAdapterV2SessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderSwitchService from "./ProviderSwitchService.ts";
@@ -76,12 +78,12 @@ it.effect(
         status: "ready",
         cwd: "/repo",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       };
-      const runtime = (): ProviderAdapterV2SessionRuntime => ({
+      const runtime = (): ProviderAdapterSessionRuntime => ({
         credentialActorUserId,
         credentialSourceControlProfileId: null,
         instanceId,
@@ -116,7 +118,7 @@ it.effect(
         {
           instanceId,
           driver,
-          getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
           planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
           openSession: () => Effect.die("the command must only persist an outbox effect"),
         },
@@ -163,8 +165,13 @@ it.effect(
         // Upstream's orchestrator resolves task folders for thread workspaces.
         TaskFolderStore.layer.pipe(Layer.provide(Layer.merge(database, NodeServices.layer))),
         NodeServices.layer,
+        // Upstream's orchestrator tracks background compactions.
+        BackgroundCompactionService.layer,
       );
-      const layer = Orchestrator.layer.pipe(Layer.provideMerge(dependencies));
+      const layer = Orchestrator.layer.pipe(
+        Layer.provideMerge(dependencies),
+        Layer.provideMerge(NodeCrypto.layer),
+      );
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const projections = yield* ProjectionStore.ProjectionStoreV2;

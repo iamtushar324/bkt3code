@@ -1,5 +1,5 @@
 /** T3-CUSTOM(expbkt3): Small native stdio entry; only T3 auth reaches this client process. */
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- a small native stdio process that loads no Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeFS from "node:fs";
 import * as Effect from "effect/Effect";

@@ -10,7 +10,7 @@ import { layerMemory as SqlitePersistenceMemory } from "../persistence/Sqlite.ts
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { OrchestrationEngineService } from "./Services/OrchestrationEngine.ts";
 import { ProjectionSnapshotQuery } from "./Services/ProjectionSnapshotQuery.ts";
-import { makeForkCompatibilityTestLayer } from "./testkit/ForkCompatibility.expbkt3.ts";
+import { makeForkCompatibilityTestLayer } from "../../testkit/ForkCompatibility.expbkt3.ts";
 
 const layer = makeForkCompatibilityTestLayer("archivedShellSnapshot.expbkt3.test.ts").pipe(
   Layer.provideMerge(RepositoryIdentityResolver.layer),

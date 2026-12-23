@@ -23,7 +23,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -153,7 +153,7 @@ describe("OrchestratorMcpService custom groups", () => {
           ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
             list: () => Effect.succeed([codexInstanceId]),
             get: (instanceId) =>
-              Effect.succeed({ instanceId } as unknown as ProviderAdapterV2["Service"]),
+              Effect.succeed({ instanceId } as unknown as ProviderAdapter["Service"]),
           }),
         ),
         // No project folder: the model picker has no workspace to scan.

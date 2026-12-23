@@ -1,4 +1,5 @@
 // T3-CUSTOM(expbkt3): native wakes cannot turn a bounded grant into an ordinary prompt.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
 import {
@@ -142,7 +143,7 @@ it.effect.each(
         }).pipe(Effect.andThen(Deferred.succeed(handled, undefined)), Effect.as({} as never)),
     });
     const dependencies = Layer.mergeAll(
-      IdAllocator.layer,
+      IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
       ProviderContinuationRequests.layer,
       threads,
     );

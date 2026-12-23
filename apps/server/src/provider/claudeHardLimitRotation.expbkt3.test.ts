@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - expected paths are computed independently.
+// oxlint-disable effecttsgo/node-builtin-import -- expected paths are computed independently.
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
@@ -76,9 +76,11 @@ function commandHandle(input: {
   readonly exitCode?: Effect.Effect<ChildProcessSpawner.ExitCode>;
   readonly code?: number;
 }) {
+  const exitCode = input.exitCode ?? Effect.succeed(ChildProcessSpawner.ExitCode(input.code ?? 0));
   return ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(1),
-    exitCode: input.exitCode ?? Effect.succeed(ChildProcessSpawner.ExitCode(input.code ?? 0)),
+    exitCode,
+    exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited" as const, code })),
     isRunning: Effect.succeed(false),
     kill: () => Effect.void,
     unref: Effect.succeed(Effect.void),

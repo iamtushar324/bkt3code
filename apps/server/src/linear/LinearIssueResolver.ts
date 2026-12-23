@@ -37,6 +37,7 @@ const BIFROST_ISSUE_TIMEOUT = "12 seconds";
 
 class LinearIssueResolverError extends Data.TaggedError("LinearIssueResolverError")<{
   readonly message: string;
+  readonly cause?: unknown;
 }> {}
 
 const ToolCallResponse = Schema.Struct({
@@ -93,7 +94,11 @@ export const parseLinearToolResult = Effect.fn("LinearIssueResolver.parseToolRes
   const json = content.slice(start, environmentIndex < 0 ? undefined : environmentIndex).trim();
   return yield* Schema.decodeUnknownEffect(ToolIssueJson)(json).pipe(
     Effect.mapError(
-      () => new LinearIssueResolverError({ message: "Bifrost returned an invalid Linear result." }),
+      (cause) =>
+        new LinearIssueResolverError({
+          message: "Bifrost returned an invalid Linear result.",
+          cause,
+        }),
     ),
   );
 });
@@ -174,25 +179,23 @@ export const resolveLinearIssueStatuses = Effect.fn("LinearIssueResolver.resolve
 
     // Bifrost stays as the fallback for anything the bridge has not seen, and
     // it is per-viewer, so the credential is only needed on that path.
-    const credential = yield* Effect.gen(function* () {
-      const configured = yield* input.profiles.get(input.userId).pipe(
-        Effect.map((profile) =>
-          profile.integrations.some(
-            (item) =>
-              item.id === BIFROST_MCP_INTEGRATION_ID && item.enabled && item.credentialConfigured,
-          ),
+    const configured = yield* input.profiles.get(input.userId).pipe(
+      Effect.map((profile) =>
+        profile.integrations.some(
+          (item) =>
+            item.id === BIFROST_MCP_INTEGRATION_ID && item.enabled && item.credentialConfigured,
         ),
-        Effect.orElseSucceed(() => false),
-      );
-      return configured
-        ? yield* input.profiles
-            .getIntegrationCredential(
-              input.userId,
-              PersonalMcpIntegrationId.make(BIFROST_MCP_INTEGRATION_ID),
-            )
-            .pipe(Effect.orElseSucceed(() => undefined))
-        : undefined;
-    });
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+    const credential = configured
+      ? yield* input.profiles
+          .getIntegrationCredential(
+            input.userId,
+            PersonalMcpIntegrationId.make(BIFROST_MCP_INTEGRATION_ID),
+          )
+          .pipe(Effect.orElseSucceed(() => undefined))
+      : undefined;
 
     if (bridge === undefined && credential === undefined) {
       return {

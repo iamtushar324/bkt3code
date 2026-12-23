@@ -50,6 +50,8 @@ import * as EventSink from "../EventSink.ts";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 
 const IMPORT_EVENT_PREFIX = "migration:v1";
+const TRANSCRIPT_MESSAGE_BATCH_SIZE = 50;
+// T3-CUSTOM(expbkt3): fork V1 history events are written in bounded batches.
 const TRANSCRIPT_EVENT_BATCH_SIZE = 100;
 
 interface LegacyThreadRow {
@@ -109,6 +111,15 @@ interface LegacyMessageRow {
   readonly updated_at: string;
   readonly ordinal: number;
 }
+
+type MessageCursor = Pick<LegacyMessageRow, "created_at" | "message_id">;
+type TranscriptRow =
+  | (MessageCursor & { readonly imported: 1 })
+  // T3-CUSTOM(expbkt3): an unimported row carries its reserved timeline position.
+  | (Omit<LegacyMessageRow, "ordinal"> & {
+      readonly imported: 0;
+      readonly ordinal: number | null;
+    });
 
 interface LegacyImportRow {
   readonly thread_id: string;
@@ -385,6 +396,7 @@ function messageEvents(
   ];
 }
 
+// T3-CUSTOM(expbkt3): fork V1 history events are written in bounded batches.
 function chunks<A>(items: ReadonlyArray<A>, size: number): Array<ReadonlyArray<A>> {
   const result: Array<ReadonlyArray<A>> = [];
   for (let index = 0; index < items.length; index += size) {
@@ -398,27 +410,41 @@ const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const transcriptImports = yield* KeyedLock.make<ThreadId>();
 
-  const listMessages = (threadId: ThreadId) =>
-    sql<LegacyMessageRow>`
+  // The sink commits the message and turn item together. A reservation can survive a
+  // failed batch, and pruning can remove the message event before we mark the import.
+  const listMessageBatch = (threadId: ThreadId, after: MessageCursor | undefined) =>
+    sql<TranscriptRow>`
       SELECT
-        message_id,
-        thread_id,
-        role,
+        message.message_id,
+        message.thread_id,
+        message.role,
         /* T3-CUSTOM(expbkt3): historical sender. */
-        sent_by_user_id,
-        turn_id,
-        text,
-        attachments_json,
-        context_json,
-        is_streaming,
-        created_at,
-        updated_at,
+        message.sent_by_user_id,
+        message.turn_id,
+        CASE WHEN item.turn_item_id IS NULL THEN message.text END AS text,
+        CASE WHEN item.turn_item_id IS NULL THEN message.attachments_json END AS attachments_json,
+        CASE WHEN item.turn_item_id IS NULL THEN message.context_json END AS context_json,
+        message.is_streaming,
+        message.created_at,
+        message.updated_at,
+        /* T3-CUSTOM(expbkt3): BEGIN: the stable ordinal column follows imported. */
+        item.turn_item_id IS NOT NULL AS imported,
         /* T3-CUSTOM(expbkt3): use stable chronological positions across the full legacy timeline. */
-        (SELECT ordinal FROM orchestration_v2_turn_item_positions p WHERE p.thread_id=m.thread_id AND p.turn_item_id='migration:v1:turn-item:' || m.message_id) AS ordinal
-      FROM projection_thread_messages m
-      WHERE thread_id = ${threadId}
-        AND role IN ('user', 'assistant')
-      ORDER BY created_at ASC, message_id ASC
+        (SELECT ordinal FROM orchestration_v2_turn_item_positions p WHERE p.thread_id=message.thread_id AND p.turn_item_id='migration:v1:turn-item:' || message.message_id) AS ordinal
+        /* T3-CUSTOM(expbkt3): END */
+      FROM projection_thread_messages AS message
+      LEFT JOIN orchestration_v2_projection_turn_items AS item
+        ON item.turn_item_id = ${`${IMPORT_EVENT_PREFIX}:turn-item:`} || message.message_id
+       AND item.thread_id = message.thread_id
+      WHERE message.thread_id = ${threadId}
+        AND message.role IN ('user', 'assistant')
+        ${
+          after === undefined
+            ? sql``
+            : sql`AND (message.created_at, message.message_id) > (${after.created_at}, ${after.message_id})`
+        }
+      ORDER BY message.created_at, message.message_id
+      LIMIT ${TRANSCRIPT_MESSAGE_BATCH_SIZE}
     `.pipe(NodeSqliteClient.readOnly);
 
   const listShellMessages = Effect.fn("LegacyV1ThreadImporter.listShellMessages")(function* (
@@ -515,11 +541,13 @@ const make = Effect.gen(function* () {
         thread.parent_environment_id,
         thread.deleted_at,
         projection.payload_json
-      FROM orchestration_v2_legacy_imports AS legacy_import
-      INNER JOIN projection_threads AS thread
-        ON thread.thread_id = legacy_import.thread_id
-      INNER JOIN orchestration_v2_projection_threads AS projection
+      -- Read markers in import order to keep V2 lookups near each other. CROSS JOIN
+      -- checks only imported shells and reads V1 metadata only for repairs.
+      FROM orchestration_v2_legacy_imports AS legacy_import NOT INDEXED
+      CROSS JOIN orchestration_v2_projection_threads AS projection
         ON projection.thread_id = legacy_import.thread_id
+      CROSS JOIN projection_threads AS thread
+        ON thread.thread_id = legacy_import.thread_id
       WHERE json_type(projection.payload_json, '$.pinnedAt') IS NULL
          OR json_type(projection.payload_json, '$.pinOrderKey') IS NULL
          OR json_type(projection.payload_json, '$.snoozedUntil') IS NULL
@@ -836,21 +864,20 @@ const make = Effect.gen(function* () {
           Effect.provideService(SqlClient.SqlClient, sql),
         );
         const importedAt = yield* DateTime.now;
-        const messages = yield* listMessages(threadId);
-        // Hint the index to skip V1 events without scanning their payloads.
-        const existingRows = yield* sql<{ readonly event_id: string }>`
-          SELECT event_id
-          FROM orchestration_events INDEXED BY idx_orchestration_events_agent_stream_sequence
-          WHERE application_event_version = 2
-            AND aggregate_kind = 'thread'
-            AND stream_id = ${threadId}
-            AND event_id LIKE ${`${IMPORT_EVENT_PREFIX}:message:%`}
-        `.pipe(NodeSqliteClient.readOnly);
-        const existing = new Set(existingRows.map((row) => row.event_id));
-        const missing = messages.filter(
-          (message) => !existing.has(`${IMPORT_EVENT_PREFIX}:message:${message.message_id}`),
-        );
-        for (const batch of chunks(missing, TRANSCRIPT_EVENT_BATCH_SIZE / 2)) {
+        let cursor: MessageCursor | undefined;
+        let messageCount = 0;
+        let importedMessageCount = 0;
+        do {
+          const messages = yield* listMessageBatch(threadId, cursor);
+          cursor = messages.length === TRANSCRIPT_MESSAGE_BATCH_SIZE ? messages.at(-1) : undefined;
+          const batch: Array<LegacyMessageRow> = [];
+          for (const message of messages) {
+            messageCount += 1;
+            // T3-CUSTOM(expbkt3): keep the reserved timeline position when one exists.
+            if (message.imported === 0)
+              batch.push({ ...message, ordinal: message.ordinal ?? messageCount });
+          }
+          if (batch.length === 0) continue;
           yield* Effect.forEach(
             batch,
             (message) =>
@@ -872,8 +899,9 @@ const make = Effect.gen(function* () {
           yield* eventSink.write({
             events: batch.flatMap((message) => messageEvents(message, importedAt)),
           });
+          importedMessageCount += batch.length;
           yield* Effect.yieldNow;
-        }
+        } while (cursor !== undefined);
         // T3-CUSTOM(expbkt3): native V2 history retains V1 runs, tools, plans and checkpoints.
         const threadRows = yield* sql<{
           payload_json: string;
@@ -891,14 +919,14 @@ const make = Effect.gen(function* () {
           UPDATE orchestration_v2_legacy_imports
           SET
             transcript_imported_at = ${now},
-            imported_message_count = ${messages.length},
+            imported_message_count = ${messageCount},
             last_error = NULL
           WHERE thread_id = ${threadId}
         `;
         confirmedTranscriptThreadIds.add(threadId);
         return {
           importedThreadCount: 1,
-          importedMessageCount: missing.length,
+          importedMessageCount,
         };
       }),
     );

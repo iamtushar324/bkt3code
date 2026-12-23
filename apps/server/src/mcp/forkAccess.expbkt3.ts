@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { ClerkDirectory } from "../auth/ClerkDirectory.ts";
 import type { OrchestrationAccessControl } from "../orchestration-v2/Services/AccessControl.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 export const ownsForkThread = (
@@ -65,3 +66,13 @@ export const requireForkProjectAccess = (
               ),
         ),
       );
+/** Environment-wide changes every user's agents feel: operators, outside callers and org admins. */
+export const requireForkAdministrator = Effect.fn("mcp.forkAccess.requireAdmin")(function* (
+  scope: McpInvocationScope,
+  message: string,
+) {
+  if (scope.actorUserId === null || scope.principal === "external-operator") return;
+  const directory = yield* Effect.serviceOption(ClerkDirectory);
+  if (Option.isSome(directory) && (yield* directory.value.isOrgAdmin(scope.actorUserId))) return;
+  return yield* new OrchestratorMcpFailure({ code: "capability_denied", message });
+});

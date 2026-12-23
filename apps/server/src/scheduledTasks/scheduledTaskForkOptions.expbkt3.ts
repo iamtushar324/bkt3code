@@ -62,8 +62,8 @@ export const ScheduledTaskForkOptions = Schema.Struct({
   /** Run only once this session changes (see scheduledTaskWatch.expbkt3.ts). */
   watch: Schema.optional(ScheduledTaskWatch),
   /**
-   * What a prompt sent into a busy session does: steer joins the running turn
-   * (the default, also when unset), queue waits until the turn ends.
+   * What a prompt sent into a busy session does: steer joins the running turn,
+   * queue waits until the turn ends. Unset follows the task's own `sendMode`.
    */
   ifBusy: Schema.optional(Schema.Literals(["steer", "queue"])),
 });
@@ -80,12 +80,18 @@ const hasRunOptions = (options: ScheduledTaskForkOptions): boolean =>
   Object.keys(options).some((key) => key !== "ifBusy");
 
 /**
- * Whether a run's prompt steers its bound session's running turn: when the
- * live session supports steering it joins the turn, otherwise it waits in the
- * queue. A turn is never interrupted and restarted for it.
+ * The task as a run sends it: an explicit `ifBusy` picks upstream's send mode
+ * (steer is "auto", so upstream's unread-steer check applies). Without one the
+ * task keeps the `sendMode` saved in the app or by schedule_task.
  */
-export const scheduledTaskSteers = (options: ScheduledTaskForkOptions): boolean =>
-  options.ifBusy !== "queue";
+export const withScheduledTaskIfBusySendMode = <T extends Pick<ScheduledTask, "sendMode">>(
+  task: T,
+  options: ScheduledTaskForkOptions,
+): T => {
+  if (options.ifBusy === undefined) return task;
+  const sendMode: ScheduledTask["sendMode"] = options.ifBusy === "steer" ? "auto" : "queue";
+  return { ...task, sendMode };
+};
 
 const GONE_TARGET_TAGS: ReadonlySet<string> = new Set([
   "ThreadManagementThreadArchivedError",
@@ -189,7 +195,39 @@ export const saveScheduledTaskIfBusyForMcp = (
   );
 };
 
-/** Adds the task's `ifBusy` to an MCP task summary of a task bound to a thread. */
+/**
+ * The `ifBusy` of a task schedule_task made: when omitted, a bound task still
+ * steers, as before, unless the caller chose upstream's `sendMode` or the task
+ * (a replay) already has a choice. Without SQLite the default is left out.
+ */
+export const saveNewScheduledTaskIfBusyForMcp = (
+  sql: Option.Option<SqlClient.SqlClient>,
+  task: Pick<ScheduledTask, "id" | "threadId">,
+  ifBusy: ScheduledTaskForkOptions["ifBusy"],
+  sendMode: ScheduledTask["sendMode"] | undefined,
+): Effect.Effect<void, OrchestratorMcpFailure> => {
+  if (ifBusy !== undefined) return saveScheduledTaskIfBusyForMcp(sql, task.id, ifBusy);
+  if (sendMode !== undefined || task.threadId === null || Option.isNone(sql)) return Effect.void;
+  return readScheduledTaskForkOptions(sql.value, task.id).pipe(
+    Effect.flatMap((options) =>
+      options.ifBusy !== undefined
+        ? Effect.void
+        : writeScheduledTaskForkOptions(sql.value, task.id, { ...options, ifBusy: "steer" }),
+    ),
+    Effect.mapError(
+      (cause) =>
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: `The scheduled task was saved, but its ifBusy was not: ${cause.message}`,
+        }),
+    ),
+  );
+};
+
+/**
+ * Adds the task's `ifBusy` to an MCP task summary of a task bound to a thread,
+ * and gives its `sendMode` the one a run uses (a fresh session always queues).
+ */
 export const withScheduledTaskIfBusy = (
   sql: Option.Option<SqlClient.SqlClient>,
   summary: OrchestratorMcpScheduledTask,
@@ -197,7 +235,12 @@ export const withScheduledTaskIfBusy = (
   Option.isNone(sql) || summary.boundThreadId === null
     ? Effect.succeed(summary)
     : scheduledTaskForkOptionsForRun(sql.value, summary.scheduledTaskId).pipe(
-        Effect.map((options) => ({ ...summary, ifBusy: options.ifBusy ?? "steer" })),
+        Effect.map((options): OrchestratorMcpScheduledTask => {
+          const sent = summary.freshSession
+            ? summary
+            : withScheduledTaskIfBusySendMode(summary, options);
+          return { ...sent, ifBusy: sent.sendMode === "auto" ? "steer" : "queue" };
+        }),
       );
 
 /** The launch fields of a session a run starts for `owner`. */

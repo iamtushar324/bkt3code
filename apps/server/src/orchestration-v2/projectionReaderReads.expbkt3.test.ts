@@ -1,6 +1,7 @@
 // T3-CUSTOM(expbkt3): the thread snapshot, window, shell and timeline page reads run on the
 // SQLite reader workers, so a client syncing a thread never waits behind the writer.
 // getThreadRecords stays on the writer: control paths read it, then act on what it shows.
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -115,5 +116,5 @@ it.live("thread reads do not wait for an open write transaction", () =>
       const recordsAfterCommit = yield* store.getThreadRecords(threadId, []);
       assert.equal(recordsAfterCommit.thread.title, "Uncommitted title");
     }).pipe(Effect.provide(ProjectionStore.layer.pipe(Layer.provideMerge(database))));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );

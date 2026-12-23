@@ -601,6 +601,7 @@ export const makeForkWsHandlers = ({
               .pipe(
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed step
                     new SourceControlProfileError({
                       operation: "convert-remote",
                       reason: "thread-not-found",
@@ -632,6 +633,7 @@ export const makeForkWsHandlers = ({
               .pipe(
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed step
                     new SourceControlProfileError({
                       operation: "convert-remote",
                       reason: "remote-not-found",
@@ -660,6 +662,7 @@ export const makeForkWsHandlers = ({
               .pipe(
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the detail names the failed step
                     new SourceControlProfileError({
                       operation: "convert-remote",
                       reason: "validation-failed",

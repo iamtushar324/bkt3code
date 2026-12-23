@@ -32,7 +32,7 @@ it.effect.each([true, false])(
         sentByUserId: UserId.make("original-actor"),
         ...(background ? { backgroundGrantHash: "original-grant" } : {}),
       };
-      const dispatch = vi.fn(() => Effect.succeed({} as never));
+      const dispatch = vi.fn(() => Effect.succeed({ sequence: 0, storedEvents: [] } as never));
       const records = vi.fn((_threadId, fields, filter) =>
         Effect.succeed({
           thread: {

@@ -12,6 +12,7 @@ import {
   UserId,
   SessionWebhookError,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -28,10 +29,10 @@ import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { planProjectCommand } from "../orchestration-v2/ProjectCommands.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import {
   callbackCommandId,
   callbackFingerprint,
@@ -55,10 +56,10 @@ const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "t
 const adapter = {
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("test must not start provider"),
-} as ProviderAdapterV2["Service"];
+} as ProviderAdapter["Service"];
 const access = Layer.mock(OrchestrationAccessControl)({
   actorFor: () => Option.some(owner),
   canAccessThread: () => Effect.succeed(true),
@@ -92,6 +93,7 @@ const native = ProviderReplayHarness.layerWithRegistry(
 ).pipe(Layer.provide(Layer.mergeAll(access, integration, users)));
 const services = Layer.mergeAll(native, ProjectionStore.layer, CommandReceiptStore.layer).pipe(
   Layer.provideMerge(SqlitePersistenceMemory),
+  Layer.provide(NodeCrypto.layer),
 );
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const isSessionWebhookError = Schema.is(SessionWebhookError);

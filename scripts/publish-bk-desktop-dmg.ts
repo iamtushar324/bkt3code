@@ -24,7 +24,7 @@
  * - `<channel>-mac.yml` must be present, or auto-update silently does nothing.
  */
 
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- the release script hashes the DMG with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the release script hashes the DMG with node:crypto; moving it to Effect Crypto (#16377) is a follow-up.
 import * as NodeCrypto from "node:crypto";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";

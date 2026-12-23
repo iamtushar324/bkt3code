@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - a plain Node child process that loads no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- a plain Node child process that loads no Effect runtime.
 // T3-CUSTOM(expbkt3): the server starts git and gh through this small process, because fork() of
 // the multi-GB server blocks its event loop on Linux. Each request mirrors Effect's Node spawner:
 // detached process groups, the same kill and release steps, and the same exit and stream events.

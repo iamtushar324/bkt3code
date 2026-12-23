@@ -1,6 +1,20 @@
 /** T3-CUSTOM(expbkt3): renamed settings stay reachable by old and new names. */
 import { expect, it } from "vite-plus/test";
-import { SETTINGS_SEARCH_ITEMS, searchSettings, SETTINGS_SECTION_LABELS } from "./settingsSearch";
+import {
+  filterAvailableSettingsSearchItems,
+  searchSettings,
+  SETTINGS_SECTION_LABELS,
+} from "./settingsSearch";
+
+// Upstream stopped exporting the item table; every availability flag on yields all of it.
+const SETTINGS_SEARCH_ITEMS = filterAvailableSettingsSearchItems({
+  hasCloudPublicConfig: true,
+  hasEnvironment: true,
+  hasProviderSettingsEnvironment: true,
+  canManageLocalBackend: true,
+  isWslSettingsRowVisible: true,
+  hasThreadAutoSettlement: true,
+});
 
 it("keeps the existing settings route with the new visible label", () => {
   expect(SETTINGS_SECTION_LABELS["/settings/experiments"]).toBe("BK Add-ons");

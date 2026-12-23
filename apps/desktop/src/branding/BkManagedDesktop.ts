@@ -110,16 +110,20 @@ export const bootstrapBkManagedDesktop = Effect.fn("desktop.bootstrap.bkManaged"
   // dev server; the managed build picks the same way. The backend origin is not
   // the protocol's concern — handleBackendReady below receives it.
   const protocolScheme = ElectronProtocol.getDesktopScheme(environment.isDevelopment);
+  // The managed build pins its renderer, so a user custom frontend never replaces it.
+  const custom = () => undefined;
   yield* electronProtocol.registerDesktopProtocol(
     renderer.clientAssetsDirectory
       ? {
           scheme: protocolScheme,
           clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
+          custom,
           assetDirectory: renderer.clientAssetsDirectory,
         }
       : {
           scheme: protocolScheme,
           clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
+          custom,
           targetOrigin: renderer.targetOrigin,
         },
   );
