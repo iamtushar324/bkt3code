@@ -15,7 +15,7 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 MCP servers supporting the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard render interactive UIs directly below their tool calls (supported on Codex and Claude Code 2.1.301+ on up-to-date T3 servers).
 
 - **Safety**: T3 Code asks before an MCP app runs non-read-only server tools, posts messages to the thread, opens links (mobile), or saves files. Navigating away from its own page stops the app.
-- **Live artifacts**: A live artifact the agent builds calls the tools the agent listed without asking; turn on **Settings → Experiments → Ask before live artifacts run tools** to be asked first.
+- **Live artifacts**: A live artifact the agent builds gets the same theme colors as a page, chart colors included, so one design looks the same in both. It calls the tools the agent listed without asking; turn on **Settings → Experiments → Ask before live artifacts run tools** to be asked first.
 - **Session requirement**: Apps remain viewable after a turn ends, but interacting with them requires the thread's agent session to be running.
 - **Full screen**: Expand an app full screen and press `Esc` (or the corner button) to return to the thread.
 - **Side panel**: On web and desktop, hover over an app to widen it across the chat when there is room, open it full screen, or move it to the side panel. A moved app runs only in the panel, and the thread marks where it was; close its tab or choose **Bring back** to return it. Moved apps return to the thread when you reload.
