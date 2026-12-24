@@ -1,9 +1,9 @@
 // T3-CUSTOM(expbkt3): a dragged session nests only after resting on a row; until
 // then, and after moving on, the drop belongs to the section around the row.
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import type { ThreadShell } from "../../types";
 import type { PhaseSidebarRow } from "./PhaseGroupedSidebar.logic";
 import {
@@ -42,7 +42,12 @@ function Target(props: { id: string; onNest: (subject: PhaseSidebarRow) => void 
   );
 }
 
+/** Renders the rows with a drag of `subject` in progress. */
 async function mount() {
+  beginPhaseSidebarRowDrag({
+    row: dragged,
+    nestBlockedKeys: phaseSidebarNestBlockedKeys(THREADS, SUBJECT),
+  });
   const onNest = vi.fn();
   const onGroupDrop = vi.fn();
   const screen = await render(
@@ -73,23 +78,23 @@ async function mount() {
     });
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   const armed = (id: string) => row(id).dataset.armed === "true";
-  return Object.assign(screen, { onNest, onGroupDrop, fire, wait, armed });
+  const disposeScreen = screen[Symbol.asyncDispose].bind(screen);
+  return Object.assign(screen, {
+    onNest,
+    onGroupDrop,
+    fire,
+    wait,
+    armed,
+    [Symbol.asyncDispose]: async () => {
+      endPhaseSidebarRowDrag();
+      await disposeScreen();
+    },
+  });
 }
 
 describe("nesting a dragged session under another", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    beginPhaseSidebarRowDrag({
-      row: dragged,
-      nestBlockedKeys: phaseSidebarNestBlockedKeys(THREADS, SUBJECT),
-    });
-  });
-  afterEach(() => {
-    endPhaseSidebarRowDrag();
-    vi.useRealTimers();
-  });
-
   it("leaves a quick drop to the group", async () => {
+    using _timers = fakeTimers();
     await using screen = await mount();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 1);
@@ -100,6 +105,7 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("nests after the pointer rests, and keeps the drop from the group", async () => {
+    using _timers = fakeTimers();
     await using screen = await mount();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
@@ -111,6 +117,7 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("restarts the wait while the pointer still travels", async () => {
+    using _timers = fakeTimers();
     await using screen = await mount();
     await screen.fire("dragover", "other", 50);
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 100);
@@ -122,6 +129,7 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("withdraws the offer when the pointer leaves the row", async () => {
+    using _timers = fakeTimers();
     await using screen = await mount();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
@@ -130,6 +138,7 @@ describe("nesting a dragged session under another", () => {
   });
 
   it.each(["subject", "child", "parent"])("never offers %s as the new parent", async (id) => {
+    using _timers = fakeTimers();
     await using screen = await mount();
     await screen.fire("dragover", id);
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
