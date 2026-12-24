@@ -215,6 +215,16 @@ mouse onto a group's header or threads to move it there, or onto **Ungrouped**
 to remove it from its group. To start a thread in a group, hover its header
 and click **+**; the thread joins that group when you send its first message.
 
+<!-- T3-CUSTOM(expbkt3): hold a dragged session over another to nest it. -->
+
+To make a thread the child of another one, drag it onto that thread and hold
+it still for a moment. When the row shows **Nest under this session**, drop it.
+This works in every **Group by** mode. If you drop before the row shows that,
+Custom mode moves the thread to the group instead. To take the child out again,
+open its menu and choose **Detach from parent**; that does not put it back under
+an earlier parent. Snoozed and settled threads cannot nest
+this way.
+
 <!-- T3-CUSTOM(expbkt3): a nested session's own group chip. -->
 
 In Custom mode, a session nested under a parent session stays under that
