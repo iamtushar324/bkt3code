@@ -10,6 +10,7 @@ import type { DragEvent as ReactDragEvent } from "react";
 import { create } from "zustand";
 
 import type { ThreadShell } from "../../types";
+import { PHASE_SIDEBAR_ROW_DRAG_TYPE } from "./PhaseSidebarGroupDrop.logic";
 
 /** How long the pointer rests on a row before the row offers to nest. */
 export const PHASE_SIDEBAR_NEST_DWELL_MS = 700;
@@ -35,13 +36,17 @@ function resetNestTarget(): void {
 }
 
 export function beginPhaseSidebarRowDrag(drag: PhaseSidebarRowDrag): void {
-  resetNestTarget();
+  endPhaseSidebarRowDrag();
   activeDrag = drag;
+  // A source row that unmounts mid-drag never gets dragend. No pointer event
+  // fires during a drag, so the next press proves this one is over.
+  window.addEventListener("pointerdown", endPhaseSidebarRowDrag, { capture: true, once: true });
 }
 
 export function endPhaseSidebarRowDrag(): void {
   resetNestTarget();
   activeDrag = null;
+  window.removeEventListener("pointerdown", endPhaseSidebarRowDrag, { capture: true });
 }
 
 /** The session row being dragged right now. */
@@ -78,6 +83,10 @@ export function useIsPhaseSidebarNestArmed(key: string): boolean {
   return useArmedNestTarget((state) => state.key === key);
 }
 
+function isSessionDrag(event: ReactDragEvent<HTMLElement>): boolean {
+  return activeDrag !== null && event.dataTransfer.types.includes(PHASE_SIDEBAR_ROW_DRAG_TYPE);
+}
+
 /**
  * Drag handlers for one row as a nest target. An armed row calls
  * preventDefault, which tells the section around it that the drop is taken.
@@ -87,7 +96,7 @@ export function phaseSidebarNestDropHandlers(
   onNest: (subject: PhaseSidebarRow) => void,
 ) {
   const claimIfArmed = (event: ReactDragEvent<HTMLElement>): boolean => {
-    if (activeDrag === null || useArmedNestTarget.getState().key !== key) return false;
+    if (!isSessionDrag(event) || useArmedNestTarget.getState().key !== key) return false;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     return true;
@@ -97,7 +106,7 @@ export function phaseSidebarNestDropHandlers(
       claimIfArmed(event);
     },
     onDragOver: (event: ReactDragEvent<HTMLElement>) => {
-      if (claimIfArmed(event)) return;
+      if (!isSessionDrag(event) || claimIfArmed(event)) return;
       const blocked = activeDrag?.nestBlockedKeys ?? null;
       if (blocked === null || blocked.has(key)) {
         resetNestTarget();
@@ -108,15 +117,21 @@ export function phaseSidebarNestDropHandlers(
         return;
       }
       resetNestTarget();
-      const timer = window.setTimeout(
-        () => useArmedNestTarget.setState({ key }),
-        PHASE_SIDEBAR_NEST_DWELL_MS,
-      );
+      const target = event.currentTarget;
+      const timer = window.setTimeout(() => {
+        // The row may have moved to another section, away from the pointer.
+        if (target.isConnected) useArmedNestTarget.setState({ key });
+      }, PHASE_SIDEBAR_NEST_DWELL_MS);
       dwell = { key, x, y, timer };
     },
     onDragLeave: (event: ReactDragEvent<HTMLElement>) => {
-      // Crossing between the row's own children also fires dragleave, and
-      // WebKit gives it no relatedTarget, so the pointer position decides.
+      // Crossing between the row's own children also fires dragleave.
+      const next = event.relatedTarget;
+      if (next instanceof Node) {
+        if (!event.currentTarget.contains(next)) resetNestTarget();
+        return;
+      }
+      // WebKit gives no relatedTarget, so the pointer position decides.
       const rect = event.currentTarget.getBoundingClientRect();
       const inside =
         event.clientX > rect.left + 1 &&

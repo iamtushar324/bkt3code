@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 import type { ThreadShell } from "../../types";
 import type { PhaseSidebarRow } from "./PhaseGroupedSidebar.logic";
+import { PHASE_SIDEBAR_ROW_DRAG_TYPE } from "./PhaseSidebarGroupDrop.logic";
 import {
   beginPhaseSidebarRowDrag,
   endPhaseSidebarRowDrag,
@@ -26,7 +27,13 @@ function thread(id: string, parent: string | null = null): ThreadShell {
   } as unknown as ThreadShell;
 }
 const SUBJECT = thread("subject", "parent");
-const THREADS = [SUBJECT, thread("parent"), thread("child", "subject"), thread("other")];
+const THREADS = [
+  SUBJECT,
+  thread("parent"),
+  thread("child", "subject"),
+  thread("grandchild", "child"),
+  thread("other"),
+];
 const dragged = { thread: SUBJECT } as unknown as PhaseSidebarRow;
 
 function Target(props: { id: string; onNest: (subject: PhaseSidebarRow) => void }) {
@@ -63,8 +70,14 @@ async function mount() {
     { router: false },
   );
   const row = (id: string) => screen.container.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
-  const fire = (type: string, id: string, x = 50) =>
+  const fire = (
+    type: string,
+    id: string,
+    { x = 50, payload = PHASE_SIDEBAR_ROW_DRAG_TYPE, to = null as Element | null } = {},
+  ) =>
     act(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData(payload, id);
       const top = row(id).getBoundingClientRect().top;
       row(id).dispatchEvent(
         new DragEvent(type, {
@@ -72,7 +85,8 @@ async function mount() {
           cancelable: true,
           clientX: x,
           clientY: top + 20,
-          dataTransfer: new DataTransfer(),
+          relatedTarget: to,
+          dataTransfer,
         }),
       );
     });
@@ -119,9 +133,9 @@ describe("nesting a dragged session under another", () => {
   it("restarts the wait while the pointer still travels", async () => {
     await using screen = await mount();
     using _timers = fakeTimers();
-    await screen.fire("dragover", "other", 50);
+    await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 100);
-    await screen.fire("dragover", "other", 90);
+    await screen.fire("dragover", "other", { x: 90 });
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 100);
     expect(screen.armed("other")).toBe(false);
     await screen.wait(100);
@@ -133,15 +147,44 @@ describe("nesting a dragged session under another", () => {
     using _timers = fakeTimers();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
-    await screen.fire("dragleave", "other", 900);
+    await screen.fire("dragleave", "other", { x: 900 });
     expect(screen.armed("other")).toBe(false);
   });
 
-  it.each(["subject", "child", "parent"])("never offers %s as the new parent", async (id) => {
+  it("withdraws the offer when a clipped row is left for what covers it", async () => {
     await using screen = await mount();
     using _timers = fakeTimers();
-    await screen.fire("dragover", id);
+    await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
-    expect(screen.armed(id)).toBe(false);
+    await screen.fire("dragleave", "other", { to: document.body });
+    expect(screen.armed("other")).toBe(false);
   });
+
+  it("ignores a drag that is not a session", async () => {
+    await using screen = await mount();
+    using _timers = fakeTimers();
+    await screen.fire("dragover", "other", { payload: "text/plain" });
+    await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
+    expect(screen.armed("other")).toBe(false);
+  });
+
+  it("forgets a drag whose source row never reported its end", async () => {
+    await using screen = await mount();
+    using _timers = fakeTimers();
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    await screen.fire("dragover", "other");
+    await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
+    expect(screen.armed("other")).toBe(false);
+  });
+
+  it.each(["subject", "child", "grandchild", "parent"])(
+    "never offers %s as the new parent",
+    async (id) => {
+      await using screen = await mount();
+      using _timers = fakeTimers();
+      await screen.fire("dragover", id);
+      await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
+      expect(screen.armed(id)).toBe(false);
+    },
+  );
 });

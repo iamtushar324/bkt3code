@@ -220,8 +220,9 @@ and click **+**; the thread joins that group when you send its first message.
 To make a thread the child of another one, drag it onto that thread and hold
 it still for a moment. When the row shows **Nest under this session**, drop it.
 This works in every **Group by** mode. If you drop before the row shows that,
-Custom mode moves the thread to the group instead. To undo it, open the child's
-menu and choose **Detach from parent**. Snoozed and settled threads cannot nest
+Custom mode moves the thread to the group instead. To take the child out again,
+open its menu and choose **Detach from parent**; that does not put it back under
+an earlier parent. Snoozed and settled threads cannot nest
 this way.
 
 <!-- T3-CUSTOM(expbkt3): a nested session's own group chip. -->
