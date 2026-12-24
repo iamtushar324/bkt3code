@@ -276,6 +276,15 @@ import {
   phaseSidebarSupportsMouseDrag,
   resolvePhaseSidebarRowDrop,
 } from "./sidebar/PhaseSidebarGroupDrop.logic";
+import {
+  beginPhaseSidebarRowDrag,
+  draggedPhaseSidebarRow,
+  endPhaseSidebarRowDrag,
+  phaseSidebarNestBlockedKeys,
+  phaseSidebarNestDropHandlers,
+  phaseSidebarNestKey,
+  useIsPhaseSidebarNestArmed,
+} from "./sidebar/PhaseSidebarNestDrop";
 import { useDraftCustomGroupStore } from "../fork/draftCustomGroupStore";
 import { MoveUnderSessionDialog } from "./sidebar/MoveUnderSessionDialog";
 import { NewThreadProjectPicker } from "./sidebar/NewThreadProjectPicker";
@@ -1143,8 +1152,8 @@ interface PhaseThreadRowProps {
   readonly customGroupLabel?: string | null;
   /** The group's colour (a hex value) from the shared registry, tinting that chip. */
   readonly customGroupColor?: string | null;
-  /** Present in Custom mode with a mouse: the row drags onto a group section. */
-  readonly dragActions?: PhaseThreadRowDragActions;
+  /** With a mouse: the row drags onto another session, or in Custom mode onto a group. */
+  readonly rowDraggable?: boolean;
   // T3-CUSTOM(expbkt3): END
 }
 
@@ -1153,20 +1162,6 @@ interface PhaseThreadRowGroupActions {
   readonly groups: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly onAssign: (row: PhaseSidebarRow, groupId: string | null) => void;
   readonly onCreateGroupWith: (row: PhaseSidebarRow) => void;
-}
-
-/**
- * T3-CUSTOM(expbkt3): the session row being dragged right now. Module state,
- * not a React ref: only one mouse drag runs at a time, and the drop handlers
- * read it outside render (a ref read from handlers passed through render makes
- * React Compiler bail).
- */
-const phaseSidebarDrag: { row: PhaseSidebarRow | null } = { row: null };
-
-/** T3-CUSTOM(expbkt3): dragging a row onto a custom group section; one stable object. */
-interface PhaseThreadRowDragActions {
-  readonly onDragStart: (row: PhaseSidebarRow) => void;
-  readonly onDragEnd: () => void;
 }
 
 /** T3-CUSTOM(expbkt3): a custom group section as a drop target for a dragged row. */
@@ -1198,6 +1193,9 @@ interface PhaseThreadRowTreeActions {
   readonly onToggle: (threadKey: string) => void;
   readonly onSetSubtreeExpanded: (threadKey: string, expanded: boolean) => void;
   readonly onMoveUnder: (row: PhaseSidebarRow) => void;
+  /** Rows the dragged `row` cannot nest under, read once when its drag starts. */
+  readonly nestBlockedKeys: (row: PhaseSidebarRow) => ReadonlySet<string>;
+  readonly onNest: (subject: PhaseSidebarRow, parent: PhaseSidebarRow) => void;
   readonly onDetach: (row: PhaseSidebarRow) => void;
   readonly onJumpToParent: (parentKey: string) => void;
 }
@@ -1259,7 +1257,7 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
     customGroupId,
     customGroupLabel,
     customGroupColor,
-    dragActions,
+    rowDraggable,
   } = props;
   const threadRef = scopeThreadRef(row.thread.environmentId, row.thread.id);
   const threadKey = scopedThreadKey(threadRef);
@@ -1821,10 +1819,18 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
     void openRowContextMenu(position);
   });
 
+  // T3-CUSTOM(expbkt3): hold a dragged session here to nest it under this one.
+  const nestKey = phaseSidebarNestKey(row.thread);
+  const nestArmed = useIsPhaseSidebarNestArmed(nestKey);
+
   return (
     <li
       data-thread-item
       className="relative"
+      // T3-CUSTOM(expbkt3): shelf rows have no tree, so they are no nest target.
+      {...(treeActions !== undefined && !renaming && !isArchiving
+        ? phaseSidebarNestDropHandlers(nestKey, (subject) => treeActions.onNest(subject, row))
+        : {})}
       // T3-CUSTOM(expbkt3): nested rows indent, capped so a deep chain does not
       // eat the title. Depth 0 emits no style, keeping root rows unchanged.
       {...(treeDepth !== undefined && treeDepth > 0
@@ -1856,17 +1862,20 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
                 : undefined
         }
         data-testid={`phase-thread-row-${row.thread.id}`}
-        // T3-CUSTOM(expbkt3): Custom mode drags the row onto a group section. Only a
+        // T3-CUSTOM(expbkt3): the row drags onto a session or a group section. Only a
         // custom payload type is set, so the search box never takes the drop.
-        {...(dragActions !== undefined && !renaming && !isArchiving
+        {...(rowDraggable === true && !renaming && !isArchiving
           ? {
               draggable: true,
               onDragStart: (event: ReactDragEvent<HTMLButtonElement>) => {
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData(PHASE_SIDEBAR_ROW_DRAG_TYPE, threadKey);
-                dragActions.onDragStart(row);
+                beginPhaseSidebarRowDrag({
+                  row,
+                  nestBlockedKeys: treeActions?.nestBlockedKeys(row) ?? null,
+                });
               },
-              onDragEnd: () => dragActions.onDragEnd(),
+              onDragEnd: endPhaseSidebarRowDrag,
             }
           : {})}
         onClick={handleClick}
@@ -2655,6 +2664,18 @@ const PhaseThreadRow = memo(function PhaseThreadRow(props: PhaseThreadRowProps) 
             : onSetLinearIssueUrl(row, link.url)
         }
       />
+      {/* T3-CUSTOM(expbkt3): the offer to nest a dragged session here. */}
+      {nestArmed ? (
+        <span
+          data-testid={`phase-thread-nest-target-${row.thread.id}`}
+          className="pointer-events-none absolute inset-0 z-10 flex items-end justify-end rounded-md bg-primary/12 p-1 ring-2 ring-inset ring-primary"
+        >
+          <span className="flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground shadow-sm">
+            <CornerDownRightIcon aria-hidden className="size-3 shrink-0" />
+            Nest under this session
+          </span>
+        </span>
+      ) : null}
       {/* T3-CUSTOM(expbkt3): Mattermost conversation link editor. */}
       <MattermostLinkDialog
         open={mattermostDialogOpen}
@@ -3180,33 +3201,19 @@ export function PhaseGroupedSidebar() {
     }),
     [customGroupLabels, customGroupOptions, setThreadCustomGroup],
   );
-  // Custom mode: drag a session with the mouse onto a group's section to file
-  // it there, or onto "Ungrouped" to take it out — the same write as "Move to
-  // group". The dragged row sits outside React state (`phaseSidebarDrag`), so
-  // a drag re-renders only the section it hovers.
-  const rowDragActions = useMemo<PhaseThreadRowDragActions | undefined>(
-    () =>
-      grouping.groupBy === "custom" && phaseSidebarSupportsMouseDrag()
-        ? {
-            onDragStart: (row) => {
-              phaseSidebarDrag.row = row;
-            },
-            onDragEnd: () => {
-              phaseSidebarDrag.row = null;
-            },
-          }
-        : undefined,
-    [grouping.groupBy],
-  );
+  // Drag a session with the mouse onto a group's section to file it there, or
+  // onto "Ungrouped" to take it out — the same write as "Move to group". Held
+  // still over another session, it nests under that one instead.
+  const [supportsRowDrag] = useState(phaseSidebarSupportsMouseDrag);
   const sectionRowDropTarget = useMemo<PhaseSidebarSectionRowDropTarget>(
     () => ({
       accepts: (section) => {
-        const row = phaseSidebarDrag.row;
+        const row = draggedPhaseSidebarRow();
         return row !== null && resolvePhaseSidebarRowDrop(row.customGroup, section) !== null;
       },
       drop: (section) => {
-        const row = phaseSidebarDrag.row;
-        phaseSidebarDrag.row = null;
+        const row = draggedPhaseSidebarRow();
+        endPhaseSidebarRowDrag();
         if (row === null) return;
         const target = resolvePhaseSidebarRowDrop(row.customGroup, section);
         if (target !== null) void setThreadCustomGroup(row, target.customGroup);
@@ -3971,6 +3978,23 @@ export function PhaseGroupedSidebar() {
     },
     [allRows, navigateToRow],
   );
+  // T3-CUSTOM(expbkt3): a session dropped on another opens the new parent, so
+  // the dropped row stays in sight instead of vanishing into a closed tree.
+  const nestUnder = useCallback(
+    (subject: PhaseSidebarRow, parent: PhaseSidebarRow) => {
+      setTreeKeysExpanded(phaseSidebarRowKey(parent), true);
+      setThreadParent(subject, parent.thread.id, parent.thread.environmentId);
+    },
+    [setThreadParent, setTreeKeysExpanded],
+  );
+  const nestBlockedKeys = useCallback(
+    (row: PhaseSidebarRow) =>
+      phaseSidebarNestBlockedKeys(
+        allRows.map((candidate) => candidate.thread),
+        row.thread,
+      ),
+    [allRows],
+  );
   // One object instance shared by every row, so the memo on PhaseThreadRow
   // survives the sidebar's frequent re-renders.
   const treeActions = useMemo<PhaseThreadRowTreeActions>(
@@ -3982,12 +4006,16 @@ export function PhaseGroupedSidebar() {
           expanded,
         ),
       onMoveUnder: openMoveUnderDialog,
+      nestBlockedKeys,
+      onNest: nestUnder,
       onDetach: detachFromParent,
       onJumpToParent: jumpToThreadKey,
     }),
     [
       detachFromParent,
       jumpToThreadKey,
+      nestBlockedKeys,
+      nestUnder,
       openMoveUnderDialog,
       setTreeKeysExpanded,
       subtreeKeysByThreadKey,
@@ -4313,7 +4341,8 @@ export function PhaseGroupedSidebar() {
         onCreateThread={createThreadFromRow}
         // T3-CUSTOM(expbkt3): custom groups.
         {...(groupActions ? { groupActions } : {})}
-        {...(rowDragActions ? { dragActions: rowDragActions } : {})}
+        // A shelf row outside Custom mode has nowhere to go: no groups, no tree.
+        rowDraggable={supportsRowDrag && (grouping.groupBy === "custom" || tree !== undefined)}
         customGroupId={phaseSidebarCustomGroupIdForRow(row)}
         // T3-CUSTOM(expbkt3): in Custom mode a chip names the group as the
         // registry spells it (the section header's label), not the row's own spelling.
@@ -4494,7 +4523,7 @@ export function PhaseGroupedSidebar() {
                 ? {
                     onSetGroupNotifications: (mode: ThreadCustomGroupNotificationMode) =>
                       setGroupNotificationsLocally(section.id, mode),
-                    ...(rowDragActions ? { rowDropTarget: sectionRowDropTarget } : {}),
+                    ...(supportsRowDrag ? { rowDropTarget: sectionRowDropTarget } : {}),
                   }
                 : {})}
             />
@@ -4715,6 +4744,8 @@ function PhaseSidebarSectionBlock({
   }, [rowDropActive]);
   const acceptsRowDrag = (event: ReactDragEvent<HTMLElement>) =>
     rowDropTarget !== undefined &&
+    // A session row inside this section offers to nest the drop under itself.
+    !event.isDefaultPrevented() &&
     event.dataTransfer.types.includes(PHASE_SIDEBAR_ROW_DRAG_TYPE) &&
     rowDropTarget.accepts(section);
   const rowDropHandlers =
@@ -4727,7 +4758,10 @@ function PhaseSidebarSectionBlock({
             setRowDropActive(true);
           },
           onDragOver: (event: ReactDragEvent<HTMLElement>) => {
-            if (!acceptsRowDrag(event)) return;
+            if (!acceptsRowDrag(event)) {
+              if (rowDropActive) setRowDropActive(false);
+              return;
+            }
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
             if (!rowDropActive) setRowDropActive(true);
