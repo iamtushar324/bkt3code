@@ -94,8 +94,8 @@ async function mount() {
 
 describe("nesting a dragged session under another", () => {
   it("leaves a quick drop to the group", async () => {
-    using _timers = fakeTimers();
     await using screen = await mount();
+    using _timers = fakeTimers();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 1);
     expect(screen.armed("other")).toBe(false);
@@ -105,8 +105,8 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("nests after the pointer rests, and keeps the drop from the group", async () => {
-    using _timers = fakeTimers();
     await using screen = await mount();
+    using _timers = fakeTimers();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
     expect(screen.armed("other")).toBe(true);
@@ -117,8 +117,8 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("restarts the wait while the pointer still travels", async () => {
-    using _timers = fakeTimers();
     await using screen = await mount();
+    using _timers = fakeTimers();
     await screen.fire("dragover", "other", 50);
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS - 100);
     await screen.fire("dragover", "other", 90);
@@ -129,8 +129,8 @@ describe("nesting a dragged session under another", () => {
   });
 
   it("withdraws the offer when the pointer leaves the row", async () => {
-    using _timers = fakeTimers();
     await using screen = await mount();
+    using _timers = fakeTimers();
     await screen.fire("dragover", "other");
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
     await screen.fire("dragleave", "other", 900);
@@ -138,8 +138,8 @@ describe("nesting a dragged session under another", () => {
   });
 
   it.each(["subject", "child", "parent"])("never offers %s as the new parent", async (id) => {
-    using _timers = fakeTimers();
     await using screen = await mount();
+    using _timers = fakeTimers();
     await screen.fire("dragover", id);
     await screen.wait(PHASE_SIDEBAR_NEST_DWELL_MS);
     expect(screen.armed(id)).toBe(false);
