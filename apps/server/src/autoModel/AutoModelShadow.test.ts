@@ -209,6 +209,8 @@ describe("usage-limit stops", () => {
       ["antigravity", "2026-12-21T07:30:00.000Z"],
       ["claudeAgent", "2026-12-21T21:00:00.000Z"],
     ]);
+    const before = inputsFrom(snapshot([seat("a")]), cached, stops, "2026-12-21T07:20:00.000Z");
+    assert.strictEqual(before.gemini?.stoppedUntil, "2026-12-21T07:30:00.000Z");
     const inputs = inputsFrom(snapshot([seat("a")]), cached, stops, "2026-12-21T07:45:00.000Z");
     assert.strictEqual(inputs.codex?.stoppedUntil, "2026-12-21T08:00:00.000Z");
     assert.isUndefined(inputs.gemini?.stoppedUntil);
