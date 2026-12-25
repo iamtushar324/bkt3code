@@ -59,12 +59,15 @@ export type ActiveStops = ReadonlyMap<string, string>;
 /** The time a stop lasts until: its reset time, else one hour after it. */
 export function stopUntil(at: string, resetAt: string | null): string {
   if (resetAt !== null) return resetAt;
-  return new Date(Date.parse(at) + STOP_WITHOUT_RESET_MS).toISOString();
+  const later = DateTime.add(DateTime.makeUnsafe(at), { millis: STOP_WITHOUT_RESET_MS });
+  return DateTime.formatIso(later);
 }
 
 function activeStopUntil(stops: ActiveStops, instanceId: string, now: string): string | undefined {
   const until = stops.get(instanceId);
-  return until !== undefined && Date.parse(until) > Date.parse(now) ? until : undefined;
+  if (until === undefined) return undefined;
+  const ms = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+  return ms(until) > ms(now) ? until : undefined;
 }
 
 export interface AutoModelShadowPickRecord {
@@ -201,8 +204,8 @@ export function codexInputFromProvider(
 export function inputsFrom(
   snapshot: ClaudeAccountsSnapshot,
   providers: ReadonlyArray<ServerProvider>,
-  stops: ActiveStops = new Map(),
-  now: string = new Date().toISOString(),
+  stops: ActiveStops,
+  now: string,
 ): AutoModelInputs {
   const byInstance = (instanceId: string) =>
     providers.find((provider) => provider.instanceId === instanceId);
