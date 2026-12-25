@@ -21,7 +21,9 @@ import {
   claudeInputFromSnapshot,
   codexInputFromProvider,
   geminiInputFromProvider,
+  inputsFrom,
   makeShadowQueue,
+  stopUntil,
   usageLimitStopItem,
 } from "./AutoModelShadow.ts";
 
@@ -30,7 +32,7 @@ const record = (threadId: string): AutoModelShadowLimitStopRecord => ({
   at: "2026-12-17T10:00:00.000Z",
   threadId,
   instanceId: "codex",
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   detail: { runId: null, message: "Usage limit reached", code: null, resetAt: null },
 });
 
@@ -181,6 +183,37 @@ describe("provider usage inputs", () => {
         }),
       ),
     );
+  });
+});
+
+describe("usage-limit stops", () => {
+  it("last until the reset time, else one hour", () => {
+    assert.strictEqual(
+      stopUntil("2026-12-21T07:15:17.061Z", "2026-12-21T21:00:00.000Z"),
+      "2026-12-21T21:00:00.000Z",
+    );
+    assert.strictEqual(stopUntil("2026-12-21T07:15:17.061Z", null), "2026-12-21T08:15:17.061Z");
+  });
+
+  it("block Gemini and OpenAI while active, never Claude", () => {
+    const limits = {
+      checkedAt: "2026-12-21T07:00:00.000Z",
+      windows: [usageWindow("Gemini · Weekly", 0), usageWindow("Weekly", 40)],
+    };
+    const cached = [
+      { ...provider(limits), instanceId: "antigravity" },
+      { ...provider(limits), instanceId: "codex" },
+    ] as unknown as ReadonlyArray<ServerProvider>;
+    const stops = new Map([
+      ["codex", "2026-12-21T08:00:00.000Z"],
+      ["antigravity", "2026-12-21T07:30:00.000Z"],
+      ["claudeAgent", "2026-12-21T21:00:00.000Z"],
+    ]);
+    const inputs = inputsFrom(snapshot([seat("a")]), cached, stops, "2026-12-21T07:45:00.000Z");
+    assert.strictEqual(inputs.codex?.stoppedUntil, "2026-12-21T08:00:00.000Z");
+    assert.isUndefined(inputs.gemini?.stoppedUntil);
+    assert.strictEqual(inputs.claude?.eligibleProfiles, 1);
+    assert.notProperty(inputs.claude ?? {}, "stoppedUntil");
   });
 });
 
