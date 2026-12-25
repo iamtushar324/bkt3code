@@ -1,11 +1,7 @@
 /**
  * T3-CUSTOM(expbkt3): the "Auto" model rules. Pure: from the limits left, pick the model,
- * instance and Claude account in the order Claude, Gemini, OpenAI, then API credits, with a
- * reason that carries the numbers. Step 2 can move `DEFAULT_AUTO_MODEL_RULES` into settings.
- *
- * Shadow week 1 (17-24 Dec 2026) showed that a Codex window at 100% did not stop runs, so the
- * OpenAI rule now waits for a real usage-limit stop instead. Claude keeps its seat count: one
- * account's 429 does not block Claude, because the account switcher moves the thread.
+ * instance and Claude account in the order Claude, Gemini, OpenAI, then API credits.
+ * OpenAI and Gemini skip on a real usage-limit stop; a Claude stop blocks nothing.
  */
 
 export type AutoModelTier = "major" | "routine";
