@@ -59,7 +59,7 @@ export type ActiveStops = ReadonlyMap<string, string>;
 /** The time a stop lasts until: its reset time, else one hour after it. */
 export function stopUntil(at: string, resetAt: string | null): string {
   if (resetAt !== null) return resetAt;
-  const later = DateTime.add(DateTime.makeUnsafe(at), { millis: STOP_WITHOUT_RESET_MS });
+  const later = DateTime.add(DateTime.makeUnsafe(at), { milliseconds: STOP_WITHOUT_RESET_MS });
   return DateTime.formatIso(later);
 }
 
