@@ -1,7 +1,7 @@
 /**
  * T3-CUSTOM(expbkt3): the "Auto" model rules. Pure: from the limits left, pick the model,
- * instance and Claude account in the order Claude, Gemini, OpenAI, then API credits, with a
- * reason that carries the numbers. Step 2 can move `DEFAULT_AUTO_MODEL_RULES` into settings.
+ * instance and Claude account in the order Claude, Gemini, OpenAI, then API credits.
+ * OpenAI and Gemini skip on a real usage-limit stop; a Claude stop blocks nothing.
  */
 
 export type AutoModelTier = "major" | "routine";
@@ -30,14 +30,18 @@ export interface AutoModelClaudeInput {
 export interface AutoModelGeminiInput {
   readonly windows: ReadonlyArray<AutoModelUsageWindow>;
   readonly checkedAt?: string;
+  /** A run on this instance hit a usage limit; the stop lasts until this time. */
+  readonly stoppedUntil?: string;
 }
 
 /** The Codex (OpenAI) provider instance's usage windows. */
 export interface AutoModelCodexInput {
   readonly windows: ReadonlyArray<AutoModelUsageWindow>;
-  /** A window is at its limit. */
+  /** A window shows 100%. Logged only: runs went on at 100% in shadow week 1. */
   readonly reached: boolean;
   readonly checkedAt?: string;
+  /** A run on this instance hit a usage limit; the stop lasts until this time. */
+  readonly stoppedUntil?: string;
 }
 
 /** Each field is undefined when its reading is missing or unreadable. */
@@ -80,8 +84,6 @@ export interface AutoModelRules {
     readonly instanceId: string;
     readonly model: string;
     readonly label: string;
-    /** Every window must be below this percent used. */
-    readonly maxWindowUsedPct: number;
   };
   readonly lastResort: {
     readonly instanceId: string;
@@ -105,9 +107,8 @@ export const DEFAULT_AUTO_MODEL_RULES: AutoModelRules = {
   },
   codex: {
     instanceId: "codex",
-    model: "gpt-6.1-sol",
-    label: "GPT-6.1 Sol",
-    maxWindowUsedPct: 90,
+    model: "gpt-6.3-astra",
+    label: "GPT-6.3 Astra",
   },
   lastResort: {
     instanceId: "claude-credits",
@@ -162,14 +163,15 @@ function windowsClause(
     : `${clause} (${highest.label}; needs under ${pct(maxWindowUsedPct)})`;
 }
 
-function codexClause(codex: AutoModelCodexInput | undefined, rules: AutoModelRules): string {
-  if (codex?.reached === true) {
-    const highest = highestWindow(codex.windows);
-    return highest === undefined
-      ? "OpenAI limit reached"
-      : `OpenAI limit reached (${highest.label} ${pct(highest.usedPct)} used)`;
+function codexClause(codex: AutoModelCodexInput | undefined): string {
+  if (codex === undefined) return "OpenAI usage unreadable";
+  if (codex.stoppedUntil !== undefined) {
+    return `OpenAI stopped by a usage limit until ${codex.stoppedUntil}`;
   }
-  return windowsClause("OpenAI", codex, rules.codex.maxWindowUsedPct);
+  const highest = highestWindow(codex.windows);
+  return highest === undefined
+    ? "OpenAI readable, no usage-limit stop"
+    : `OpenAI readable, no usage-limit stop (highest window ${pct(highest.usedPct)} used)`;
 }
 
 function windowsHaveHeadroom(
@@ -181,7 +183,8 @@ function windowsHaveHeadroom(
 
 /**
  * What Auto would pick for the next session of `tier`; the first rule that matches wins.
- * A provider that reports no usage windows has no headroom to prove, so its rule does not match.
+ * Gemini with no usage windows has no headroom to prove, so its rule does not match. OpenAI
+ * matches while it is readable and no usage-limit stop is active.
  */
 export function pickAutoModel(
   inputs: AutoModelInputs,
@@ -206,8 +209,16 @@ export function pickAutoModel(
     };
   }
 
-  clauses.push(windowsClause("Gemini", gemini, rules.gemini.maxWindowUsedPct));
-  if (gemini !== undefined && windowsHaveHeadroom(gemini.windows, rules.gemini.maxWindowUsedPct)) {
+  clauses.push(
+    gemini?.stoppedUntil === undefined
+      ? windowsClause("Gemini", gemini, rules.gemini.maxWindowUsedPct)
+      : `Gemini stopped by a usage limit until ${gemini.stoppedUntil}`,
+  );
+  if (
+    gemini !== undefined &&
+    gemini.stoppedUntil === undefined &&
+    windowsHaveHeadroom(gemini.windows, rules.gemini.maxWindowUsedPct)
+  ) {
     clauses.push(`picked ${rules.gemini.label}`);
     return {
       ruleId: "gemini-headroom",
@@ -217,12 +228,8 @@ export function pickAutoModel(
     };
   }
 
-  clauses.push(codexClause(codex, rules));
-  if (
-    codex !== undefined &&
-    !codex.reached &&
-    windowsHaveHeadroom(codex.windows, rules.codex.maxWindowUsedPct)
-  ) {
+  clauses.push(codexClause(codex));
+  if (codex !== undefined && codex.stoppedUntil === undefined) {
     clauses.push(`picked ${rules.codex.label}`);
     return {
       ruleId: "codex-headroom",

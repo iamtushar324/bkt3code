@@ -50,6 +50,25 @@ const MAX_REMEMBERED_RUNS = 4_096;
 const MAX_REMEMBERED_LIMIT_ITEMS = 1_024;
 /** Records waiting for the file; past this a stalled writer drops new records, never queues. */
 export const MAX_QUEUED_SHADOW_RECORDS = 256;
+/** How long a usage-limit stop with no reset time blocks its provider instance. */
+export const STOP_WITHOUT_RESET_MS = 60 * 60 * 1000;
+
+/** Provider instance id -> ISO time until which its last usage-limit stop blocks it. */
+export type ActiveStops = ReadonlyMap<string, string>;
+
+/** The time a stop lasts until: its reset time, else one hour after it. */
+export function stopUntil(at: string, resetAt: string | null): string {
+  if (resetAt !== null) return resetAt;
+  const later = DateTime.add(DateTime.makeUnsafe(at), { milliseconds: STOP_WITHOUT_RESET_MS });
+  return DateTime.formatIso(later);
+}
+
+function activeStopUntil(stops: ActiveStops, instanceId: string, now: string): string | undefined {
+  const until = stops.get(instanceId);
+  if (until === undefined) return undefined;
+  const ms = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+  return ms(until) > ms(now) ? until : undefined;
+}
 
 export interface AutoModelShadowPickRecord {
   readonly type: "pick";
@@ -178,16 +197,28 @@ export function codexInputFromProvider(
   return { ...read, reached: read.windows.some((window) => window.usedPct >= 100) };
 }
 
+/**
+ * `stops` blocks Gemini and OpenAI while a stop is active at `now`. Claude is not blocked by a
+ * stop: one account's limit does not stop Claude, because the account switcher moves the thread.
+ */
 export function inputsFrom(
   snapshot: ClaudeAccountsSnapshot,
   providers: ReadonlyArray<ServerProvider>,
+  stops: ActiveStops,
+  now: string,
 ): AutoModelInputs {
   const byInstance = (instanceId: string) =>
     providers.find((provider) => provider.instanceId === instanceId);
+  const withStop = <A extends object>(input: A | undefined, instanceId: string) => {
+    if (input === undefined) return undefined;
+    const until = activeStopUntil(stops, instanceId, now);
+    return until === undefined ? input : { ...input, stoppedUntil: until };
+  };
+  const { gemini, codex } = DEFAULT_AUTO_MODEL_RULES;
   return {
     claude: claudeInputFromSnapshot(snapshot),
-    gemini: geminiInputFromProvider(byInstance(DEFAULT_AUTO_MODEL_RULES.gemini.instanceId)),
-    codex: codexInputFromProvider(byInstance(DEFAULT_AUTO_MODEL_RULES.codex.instanceId)),
+    gemini: withStop(geminiInputFromProvider(byInstance(gemini.instanceId)), gemini.instanceId),
+    codex: withStop(codexInputFromProvider(byInstance(codex.instanceId)), codex.instanceId),
   };
 }
 
@@ -389,6 +420,7 @@ export const layer = Layer.effectDiscard(
 
     const runs = new Map<string, RunModel>();
     const loggedLimitItems = new Map<string, true>();
+    const stops = new Map<string, string>();
 
     /** Only in-memory work here: the stream carries every domain event. */
     const onEvent = (event: OrchestrationV2DomainEvent): Effect.Effect<void> => {
@@ -399,7 +431,8 @@ export const layer = Layer.effectDiscard(
           return Effect.gen(function* () {
             const snapshot = yield* claudeAccounts.snapshot();
             const cached = yield* providers.getProviders;
-            const record = pickRecord(event, inputsFrom(snapshot, cached));
+            const now = DateTime.formatIso(event.occurredAt);
+            const record = pickRecord(event, inputsFrom(snapshot, cached, stops, now));
             yield* enqueue({ kind: "pick", event, record });
           });
         case "run.created":
@@ -419,6 +452,11 @@ export const layer = Layer.effectDiscard(
           if (item === null || loggedLimitItems.has(item.id)) return Effect.void;
           remember(loggedLimitItems, item.id, true, MAX_REMEMBERED_LIMIT_ITEMS);
           const run = item.runId === null ? undefined : runs.get(item.runId);
+          const instanceId = run?.instanceId ?? event.providerInstanceId;
+          if (instanceId !== undefined && instanceId !== null) {
+            const at = DateTime.formatIso(event.occurredAt);
+            stops.set(instanceId, stopUntil(at, item.failure.resetAt ?? null));
+          }
           return enqueue({ kind: "limit_stop", event, item, run });
         }
         default:

@@ -37,7 +37,7 @@ One JSON line per record in `<stateDir>/auto-model-shadow.ndjson`. On bkt3 that 
   "at": "…",
   "threadId": "…",
   "instanceId": "codex",
-  "model": "gpt-6.1-sol",
+  "model": "gpt-6.3-astra",
   "detail": { "runId": "…", "message": "…", "code": "…", "resetAt": "…" }
 }
 ```
@@ -52,7 +52,8 @@ journalctl -u t3-nextbkt3.service | grep auto-model
 
 - **Claude seats**: `ClaudeAccountsService.snapshot()`, the `claude-autoswitch --status` result it already polls every 15 s. It counts subscription seats only; the API-credit seat is left out. The best seat is the eligible one with the lowest place rank. Unreadable while account profiles are off, the switcher is down, or its first answer has not come.
 - **Gemini**: the cached `usageLimits` of provider instance `antigravity`, only the windows whose label starts with `Gemini` (Antigravity also meters "Claude & GPT (shared)"). Unreadable with no `usageLimits`, or after a failed probe that kept no windows.
-- **OpenAI**: the cached `usageLimits` of provider instance `codex`. Codex has no "reached" flag, so a window at 100% counts as reached. Unreadable with no `usageLimits`, or after a failed probe that kept no windows.
+- **OpenAI**: the cached `usageLimits` of provider instance `codex`. Unreadable with no `usageLimits`, or after a failed probe that kept no windows. `reached` (a window at 100%) is logged only: in shadow week 1 the `Weekly` window showed 100% from 23 Dec while Codex runs still completed.
+- **Usage-limit stops**: the listener remembers the last usage-limit stop per provider instance until its `resetAt`, or for one hour when it has none. An active stop on `antigravity` or `codex` sets `stoppedUntil` on that input. A stop on `claudeAgent` blocks nothing: it hits one account, and the account switcher moves the thread (21 Dec: 221 Claude runs completed after the first stop). The stops live in memory only: a server restart forgets them, because the listener starts empty and reads events from the current head.
 
 No subprocess and no network call per event. A limit stop on a run that started before the server did costs one indexed read of that run, to find its model.
 
@@ -61,8 +62,8 @@ No subprocess and no network call per event. A limit stop on a run that started 
 `DEFAULT_AUTO_MODEL_RULES` in `autoModelRules.ts`. First match wins, in the order Claude, Gemini, OpenAI.
 
 1. `claude-headroom`: Claude is readable and 3 or more seats are eligible. Picks `claudeAgent` with `claude-opus-5-5` (major) or `claude-sonnet-5-5` (routine), on the best seat.
-2. `gemini-headroom`: Gemini is readable, has at least one window, and every window is under 90% used. Picks `antigravity` with `gemini-4-neon`.
-3. `codex-headroom`: OpenAI is readable, not reached, has at least one window, and every window is under 90% used. Picks `codex` with `gpt-6.1-sol`.
+2. `gemini-headroom`: Gemini is readable, has no active stop, has at least one window, and every window is under 90% used. Picks `antigravity` with `gemini-4-neon`.
+3. `codex-headroom`: OpenAI is readable and has no active stop. Picks `codex` with `gpt-6.3-astra`.
 4. `last-resort`: nothing above matched. Picks `claude-credits` (API credits) with `claude-opus-5-5`. The reason lists each provider's state.
 
 Shadow mode always passes the `major` tier.
@@ -75,4 +76,4 @@ Shadow mode always passes the `major` tier.
 
 ## Not built yet (step 2)
 
-Acting on the pick, an "Auto" entry in the model picker, and settings for the rule table are not built. Step 2 starts after the shadow week's data is read.
+Acting on the pick, an "Auto" entry in the model picker, and settings for the rule table are not built. Shadow week 1 (17 to 24 Dec 2026) changed the OpenAI rule and model; shadow week 2 checks the new rules before step 2.

@@ -20,9 +20,11 @@ const claude = (eligibleProfiles: number, totalProfiles = 7): AutoModelClaudeInp
 
 const usage = (label: string, usedPct: number) => ({ label, usedPct });
 
+const lowGemini = { windows: [usage("Gemini · 5-hour", 31), usage("Gemini · Weekly", 12)] };
+
 const low: AutoModelInputs = {
   claude: claude(2),
-  gemini: { windows: [usage("Gemini · 5-hour", 31), usage("Gemini · Weekly", 12)] },
+  gemini: lowGemini,
   codex: { windows: [usage("Session", 20), usage("Weekly", 30)], reached: false },
 };
 
@@ -72,18 +74,43 @@ describe("pickAutoModel", () => {
       const pick = pickAutoModel({ ...low, gemini }, "major");
       assert.strictEqual(pick.ruleId, "codex-headroom");
       assert.strictEqual(pick.instanceId, "codex");
-      assert.strictEqual(pick.model, "gpt-6.1-sol");
+      assert.strictEqual(pick.model, "gpt-6.3-astra");
       assert.include(pick.reason, clause);
-      assert.include(pick.reason, "OpenAI readable, highest window 30% used; picked GPT-6.1 Sol");
+      assert.include(
+        pick.reason,
+        "OpenAI readable, no usage-limit stop (highest window 30% used); picked GPT-6.3 Astra",
+      );
     }
   });
 
-  it("goes to the API-credit last resort when OpenAI is reached too", () => {
+  it("skips Gemini while a usage-limit stop on it is active", () => {
+    const pick = pickAutoModel(
+      { ...low, gemini: { ...lowGemini, stoppedUntil: "2026-12-26T00:00:00.000Z" } },
+      "major",
+    );
+    assert.strictEqual(pick.ruleId, "codex-headroom");
+    assert.include(pick.reason, "Gemini stopped by a usage limit until 2026-12-26T00:00:00.000Z");
+  });
+
+  it("keeps OpenAI when a window shows 100% but no usage-limit stop is active", () => {
+    const pick = pickAutoModel(
+      { ...low, gemini: undefined, codex: { windows: [usage("Weekly", 100)], reached: true } },
+      "major",
+    );
+    assert.strictEqual(pick.ruleId, "codex-headroom");
+    assert.include(pick.reason, "OpenAI readable, no usage-limit stop (highest window 100% used)");
+  });
+
+  it("goes to the API-credit last resort when OpenAI is stopped too", () => {
     const pick = pickAutoModel(
       {
         claude: undefined,
         gemini: undefined,
-        codex: { windows: [usage("Weekly", 100)], reached: true },
+        codex: {
+          windows: [usage("Weekly", 100)],
+          reached: true,
+          stoppedUntil: "2026-12-26T21:54:43.000Z",
+        },
       },
       "major",
     );
@@ -92,19 +119,14 @@ describe("pickAutoModel", () => {
     assert.strictEqual(pick.model, "claude-opus-5-5");
     assert.strictEqual(
       pick.reason,
-      "Every provider is low or unreadable: Claude accounts unreadable; Gemini usage unreadable; OpenAI limit reached (Weekly 100% used); picked Claude Opus 5.5 on API credits",
+      "Every provider is low or unreadable: Claude accounts unreadable; Gemini usage unreadable; OpenAI stopped by a usage limit until 2026-12-26T21:54:43.000Z; picked Claude Opus 5.5 on API credits",
     );
   });
 
-  it("goes to the last resort when OpenAI has a window at 90% or no reading", () => {
-    const readings: ReadonlyArray<AutoModelInputs["codex"]> = [
-      { windows: [usage("Session", 95)], reached: false },
-      undefined,
-    ];
-    for (const codex of readings) {
-      const pick = pickAutoModel({ ...low, gemini: undefined, codex }, "major");
-      assert.strictEqual(pick.ruleId, "last-resort");
-    }
+  it("goes to the last resort when OpenAI has no reading", () => {
+    const pick = pickAutoModel({ ...low, gemini: undefined, codex: undefined }, "major");
+    assert.strictEqual(pick.ruleId, "last-resort");
+    assert.include(pick.reason, "OpenAI usage unreadable");
   });
 
   it("reads its thresholds from the rule table it is given", () => {
