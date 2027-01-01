@@ -123,6 +123,7 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     );
     return {
       enabled: true,
+      userId: actor.userId,
       canManage: actor.canManage,
       runners: [
         view(

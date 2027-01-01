@@ -6,6 +6,8 @@ import { Atom } from "effect/reactivity";
 import { useContext } from "react";
 
 import { serverEnvironment } from "../state/server";
+// T3-CUSTOM(expbkt3): the hub's view of its runners.
+import { announceAutoChoice, useHubWeights } from "../hub/hubAuto";
 
 // Mirrors the freshness window in chooseLoadBalancedEnvironment.
 const HOST_RESOURCES_FRESH_MS = 15_000;
@@ -44,8 +46,11 @@ const hostResourcesAtom = Atom.family((environmentIdsKey: string) =>
 /** Only mounted for unresolved automatic drafts, so idle clients do not poll hosts. */
 export function useLoadBalancedEnvironment(
   environmentIds: readonly EnvironmentId[],
-  weights: Readonly<Record<string, number>>,
+  // T3-CUSTOM(expbkt3): the person's weights; the hub adjusts them below.
+  ownWeights: Readonly<Record<string, number>>,
 ) {
+  // T3-CUSTOM(expbkt3)
+  const weights = useHubWeights(environmentIds, ownWeights);
   const registry = useContext(RegistryContext);
   const refresh = (ids: readonly EnvironmentId[]) => {
     for (const environmentId of ids) {
@@ -70,7 +75,11 @@ export function useLoadBalancedEnvironment(
         };
       }),
     );
-    return chooseLoadBalancedEnvironment(candidates, Date.now()) as EnvironmentId | null;
+    // T3-CUSTOM(expbkt3): says why Auto chose it.
+    return announceAutoChoice(
+      candidates,
+      chooseLoadBalancedEnvironment(candidates, Date.now()) as EnvironmentId | null,
+    );
   };
   const { evaluatedAt, resources } = useAtomValue(hostResourcesAtom(environmentIds.join("\n")));
   const pending = resources.some((resource) => resource.pending);

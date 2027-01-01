@@ -80,6 +80,8 @@ import { clientPresentationMetadata } from "./clientMetadata";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 // T3-CUSTOM(expbkt3): desktop-local discovery must not delay the primary.
 import { DESKTOP_LOCAL_DESCRIPTOR_TIMEOUT_MS } from "./desktopLocalDiscovery.expbkt3";
+// T3-CUSTOM(expbkt3): the hub's runners connect without being added by hand.
+import { withHubRunners } from "../hub/hubConnections";
 
 function currentNetworkStatus(): "unknown" | "offline" | "online" {
   if (typeof navigator === "undefined") {
@@ -943,7 +945,8 @@ const layerPlatformConnectionSource = Layer.effect(
 
     return PlatformConnectionSource.PlatformConnectionSource.of({
       registrations: Stream.tick(PLATFORM_POLL_INTERVAL).pipe(
-        Stream.mapEffect(() => buildPlatformRegistrations),
+        // T3-CUSTOM(expbkt3): plus the hub's runners.
+        Stream.mapEffect(() => withHubRunners(buildPlatformRegistrations)),
       ),
     });
   }),

@@ -60,6 +60,9 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+// T3-CUSTOM(expbkt3): the hub page.
+import { ServerIcon } from "lucide-react";
+import { hubOverviewAtom } from "../../hub/hubClient";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -464,6 +467,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
+  // T3-CUSTOM(expbkt3)
+  const isHub = useAtomValue(hubOverviewAtom) !== null;
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
@@ -550,6 +555,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
+          {/* T3-CUSTOM(expbkt3): BEGIN — the hub's runners and saved sessions. */}
+          {isHub ? (
+            <SidebarUtilityItem
+              icon={<ServerIcon />}
+              label={gt`Hub`}
+              onClick={() => {
+                closeMobileSidebar();
+                void navigate({ to: "/hub" });
+              }}
+            />
+          ) : null}
+          {/* T3-CUSTOM(expbkt3): END */}
         </>
       )}
       <SidebarThreadUndoNotice />

@@ -1,0 +1,64 @@
+// T3-CUSTOM(expbkt3): what the hub adds to Auto: which runners take sessions, how many
+// sessions already run on each, and one line that says why Auto chose a machine.
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, HostResourcesSnapshot, HubOverview } from "@t3tools/contracts";
+import { getMessages, msg } from "gt-react";
+
+import { toastManager } from "../components/ui/toast";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { hubOverviewAtom } from "./hubClient";
+
+/** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
+export const hubWeights = (
+  overview: HubOverview | null,
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  weights: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> => {
+  if (overview === null) return weights;
+  const adjusted: Record<string, number> = { ...weights };
+  for (const environmentId of environmentIds) {
+    const runner = overview.runners.find((item) => item.environmentId === environmentId);
+    if (runner === undefined) continue;
+    const cores = Math.max(1, runner.resources?.cpuCount ?? 1);
+    adjusted[environmentId] = runner.takesSessions
+      ? (weights[environmentId] ?? 50) / (1 + runner.activeSessions / cores)
+      : 0;
+  }
+  return adjusted;
+};
+
+export const useHubWeights = (
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  weights: Readonly<Record<string, number>>,
+) => hubWeights(useAtomValue(hubOverviewAtom), environmentIds, weights);
+
+const GIBIBYTE = 1024 ** 3;
+
+/** Says which machine Auto chose and the numbers it compared, then returns the choice. */
+export const announceAutoChoice = async (
+  candidates: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly resources: HostResourcesSnapshot | null;
+  }>,
+  chosen: EnvironmentId | null,
+): Promise<EnvironmentId | null> => {
+  const runner = appAtomRegistry
+    .get(hubOverviewAtom)
+    ?.runners.find((item) => item.environmentId === chosen);
+  const resources = candidates.find((item) => item.environmentId === chosen)?.resources;
+  if (!runner || !resources) return chosen;
+  const m = await getMessages();
+  const label = runner.label;
+  const cpu = Math.round((1 - (resources.cpuUtilization ?? 0)) * 100);
+  const memory = (resources.availableMemoryBytes / GIBIBYTE).toFixed(1);
+  const sessions = runner.activeSessions;
+  const machines = candidates.length;
+  toastManager.add({
+    type: "info",
+    title: m(msg`Auto chose ${{ label }}`),
+    description: m(
+      msg`Free CPU: ${{ cpu }}%. Free memory: ${{ memory }} GB. Running sessions: ${{ sessions }}. Machines compared: ${{ machines }}.`,
+    ),
+  });
+  return chosen;
+};

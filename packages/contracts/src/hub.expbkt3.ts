@@ -145,6 +145,8 @@ export type HubSavedThread = typeof HubSavedThread.Type;
 
 export const HubOverview = Schema.Struct({
   enabled: Schema.Boolean,
+  /** Whom the server answered, so a browser never reuses another person's access. */
+  userId: Schema.NullOr(UserId),
   /** Whether this person may change which runners take sessions. */
   canManage: Schema.Boolean,
   runners: Schema.Array(HubRunner),

@@ -16,7 +16,9 @@ export function isAppModalPage(pathname: string) {
 
 export function isSidebarUtilityPage(pathname: string) {
   return (
-    pathname.startsWith("/projects/") || /^\/(pull-requests|issues|workflows)\/?$/.test(pathname)
+    // T3-CUSTOM(expbkt3): plus the hub page.
+    pathname.startsWith("/projects/") ||
+    /^\/(pull-requests|issues|workflows|hub)\/?$/.test(pathname)
   );
 }
 

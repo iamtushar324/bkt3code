@@ -309,6 +309,9 @@ import { readPullRequestListPreferences } from "~/components/pullRequest/pullReq
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+// T3-CUSTOM(expbkt3): the hub page entry.
+import { ServerIcon } from "lucide-react";
+import { hubOverviewAtom } from "../hub/hubClient";
 // T3-CUSTOM(expbkt3): product analytics (TEC-1631).
 import { trackProductEvent } from "~/lib/analytics/productAnalytics";
 import { commandIdForPaletteItem } from "~/lib/analytics/productAnalytics.logic";
@@ -618,6 +621,8 @@ function OpenCommandPaletteDialog(props: {
       )
     : undefined;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  // T3-CUSTOM(expbkt3)
+  const isHub = useAtomValue(hubOverviewAtom) !== null;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -2032,6 +2037,18 @@ function OpenCommandPaletteDialog(props: {
       openSourceControlSettings();
     },
   });
+  if (isHub) {
+    actionItems.push({
+      kind: "action",
+      value: "action:hub",
+      searchTerms: ["hub", "runner", "server", "saved sessions", "move"],
+      title: gt`Open hub`,
+      icon: <ServerIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/hub" });
+      },
+    });
+  }
   // T3-CUSTOM(expbkt3): END
 
   actionItems.push(themeEditorItem);

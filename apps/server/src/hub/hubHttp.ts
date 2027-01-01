@@ -118,7 +118,7 @@ const overviewRoute = HttpRouter.add(
       const { api } = yield* Hub;
       return yield* answerOverview(
         api === null
-          ? { enabled: false, canManage: false, runners: [], threads: [] }
+          ? { enabled: false, userId: null, canManage: false, runners: [], threads: [] }
           : yield* api.overview(actor),
       );
     }),
