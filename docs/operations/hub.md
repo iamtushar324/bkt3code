@@ -35,10 +35,10 @@ then starts normally. The hub stops a moved session on it at the next check.
 
 Set these on the hub server and restart it:
 
-| Variable             | Value                                                       |
-| -------------------- | ----------------------------------------------------------- |
-| `T3CODE_HUB_ENABLED` | `1`                                                         |
-| `T3CODE_HUB_URL`     | The https address of the hub, which the runners must reach  |
+| Variable             | Value                                                                     |
+| -------------------- | ------------------------------------------------------------------------- |
+| `T3CODE_HUB_ENABLED` | `1`                                                                       |
+| `T3CODE_HUB_URL`     | The https address of the hub, which the runners must reach                |
 | `T3CODE_HUB_DIR`     | Optional. The folder of the saved copy; default `hub` in the state folder |
 
 Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
@@ -53,8 +53,7 @@ Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
 4. On the hub, open **Settings → Linked environments** and link the runner with full access.
 5. Open **Hub**. The runner must show as online in about 20 seconds.
 
-To take a runner out of Auto, turn off **Takes new sessions** on the Hub page. To remove it, remove
-its link.
+To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link.
 
 ## Move the hub to another server
 
