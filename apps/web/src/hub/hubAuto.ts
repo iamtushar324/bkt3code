@@ -1,12 +1,26 @@
 // T3-CUSTOM(expbkt3): what the hub adds to Auto: which runners take sessions, how many
 // sessions already run on each, and one line that says why Auto chose a machine.
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, HostResourcesSnapshot, HubOverview } from "@t3tools/contracts";
+import type {
+  ClientSettings,
+  EnvironmentId,
+  HostResourcesSnapshot,
+  HubOverview,
+} from "@t3tools/contracts";
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { hubOverviewAtom } from "./hubClient";
+
+/** Whether this app is served by a hub that answered. */
+export const useOnHub = () => useAtomValue(hubOverviewAtom) !== null;
+
+/** On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides. */
+export const isAutoEnabled = (
+  settings: Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">,
+  onHub: boolean,
+) => (onHub ? settings.hubAutoEnabled : settings.loadBalancingEnabled);
 
 /** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
 export const hubWeights = (

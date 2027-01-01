@@ -26,6 +26,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 
+import { ClerkDirectory } from "../auth/ClerkDirectory.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as HandoffGit from "../peer/handoff/HandoffGit.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -36,6 +37,7 @@ import * as HubStore from "./HubStore.ts";
 import { copyRunner, hashToken } from "./HubSync.ts";
 import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
 import { makeRemoteRunner } from "./RemoteRunner.ts";
+import { mayActAsHub } from "./runnerHttp.ts";
 import { packAdopt, unpackAdopt } from "./runnerWire.ts";
 import { applyFiles, packFiles } from "./sessionFiles.ts";
 
@@ -649,4 +651,20 @@ it.effect("carries a session and its files in one body", () =>
     assert.deepStrictEqual([...(read.bundle ?? [])], [1, 2, 3]);
     assert.strictEqual((yield* Effect.flip(unpackAdopt(body.subarray(0, 9)))).reason, "invalid");
   }),
+);
+
+it.effect("admits a link only when its approver is an operator or an organization admin", () =>
+  Effect.gen(function* () {
+    const link = { peerLink: true, access: "full-access", operator: false } as const;
+    assert.isTrue(yield* mayActAsHub({ ...link, userId: UserId.make("user-admin") }));
+    assert.isTrue(yield* mayActAsHub({ ...link, userId: owner, operator: true }));
+    assert.isFalse(yield* mayActAsHub({ ...link, userId: owner }));
+    const admin = { ...link, userId: UserId.make("user-admin") };
+    assert.isFalse(yield* mayActAsHub({ ...admin, access: "read-only" }));
+    assert.isFalse(yield* mayActAsHub({ ...admin, peerLink: false }));
+  }).pipe(
+    Effect.provideService(ClerkDirectory, {
+      isOrgAdmin: (userId: UserId) => Effect.succeed(userId === "user-admin"),
+    } as never),
+  ),
 );

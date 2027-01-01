@@ -6,6 +6,7 @@ import {
   useClientSettingsHydrated,
   updateClientSettings,
 } from "~/hooks/useSettings";
+import { isAutoEnabled, useOnHub } from "~/hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -55,8 +56,9 @@ export function LoadBalancingSettings({
   environments: ReadonlyArray<EnvironmentPresentation>;
 }) {
   const searchableSetting = useSearchableSetting();
+  const onHub = useOnHub(); // T3-CUSTOM(expbkt3)
   const settings = useClientSettings((current) => ({
-    loadBalancingEnabled: current.loadBalancingEnabled,
+    loadBalancingEnabled: isAutoEnabled(current, onHub), // T3-CUSTOM(expbkt3)
     loadBalancingWeights: current.loadBalancingWeights,
   }));
   const settingsHydrated = useClientSettingsHydrated();
@@ -81,7 +83,12 @@ export function LoadBalancingSettings({
           aria-label={gt`Automatically balance load`}
           checked={settings.loadBalancingEnabled}
           disabled={!settingsHydrated}
-          onCheckedChange={(loadBalancingEnabled) => updateClientSettings({ loadBalancingEnabled })}
+          // T3-CUSTOM(expbkt3): a hub has its own switch, which is on by default.
+          onCheckedChange={(enabled) =>
+            updateClientSettings(
+              onHub ? { hubAutoEnabled: enabled } : { loadBalancingEnabled: enabled },
+            )
+          }
         />
       }
     >

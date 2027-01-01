@@ -53,15 +53,29 @@ Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
 
 1. Run the same T3 build on the new machine, with its own empty state folder and an https address that
    browsers can reach.
-2. Give it the same Clerk settings as the hub. Then turn on **Require Clerk identity** on the runner, in
-   its user management settings. It is off on a new server, and then only admins may open the runner.
+2. Give it the same Clerk settings as the hub. Open the runner and sign in as an organization admin. Then
+   turn on **Settings → Users → Require Clerk identity**. It is off on a new server, and then only admins
+   may open the runner.
 3. Sign the agents in there (Claude, Codex) and add the repositories as projects. A session can only
    move to a runner that has a project of the same git repository.
-4. On the hub, open **Settings → Linked environments** and link the runner with full access.
-5. Open **Hub**. The runner must show as online in about 20 seconds.
+4. On the runner, create a pairing link under **Settings → Sharing & access**. The code works for five
+   minutes. The runner accepts the hub only when an organization admin created this code, and only while
+   that person is an admin. A code of `t3 pair` names no person, so the runner refuses it.
+5. On the hub's own machine, link the runner. Type the line `<runner address> <code>` when it waits for
+   input, then press Ctrl+D. The web app has the same under **Settings → Environments**, but only for a
+   session with administrator access, which a normal sign-in does not have.
+
+   ```bash
+   t3 environment link --from - --access full-access --base-dir <state folder of the hub>
+   ```
+
+6. Open **Hub**. The runner must show as online in about 20 seconds.
 
 The hub gives each person the projects on the runner that they have on the hub. It only adds access. When
 a person loses a project on the hub, remove them from that project on each runner too.
+
+On a hub, Auto is on for everybody. A person turns it off for their own browser under **Settings →
+Environments → Load balancing**, or chooses a machine for one session.
 
 To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link. It still
 asks the hub at each start which of its sessions moved.
