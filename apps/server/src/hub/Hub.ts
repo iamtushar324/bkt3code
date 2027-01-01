@@ -76,13 +76,14 @@ const notFound = new HubError({
 export const makeHub = Effect.fn("Hub.make")(function* (input: {
   readonly local: HubRunner["Service"];
   readonly remote: (environmentId: EnvironmentId) => HubRunnerApi;
+  /** The hub's own server. */
+  readonly here: { readonly environmentId: EnvironmentId; readonly label: string };
+  readonly requestPairing: PeerClientPairing.PeerClientPairing["Service"]["request"];
 }) {
   const store = yield* HubStore.HubStore;
-  const pairing = yield* PeerClientPairing.PeerClientPairing;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
-  const environment = yield* ServerEnvironment.ServerEnvironment;
-  const here = yield* environment.getDescriptor;
+  const { here } = input;
   /** One move at a time: two people must not continue the same session twice. */
   const moving = yield* Semaphore.make(1);
 
@@ -254,8 +255,8 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
         yield* input.remote(environmentId).grant({ userId: actor.userId, repositoryKeys });
       }
     }
-    const result = yield* pairing
-      .request({ environmentId }, { sessionId: client.sessionId, scopes: client.scopes })
+    const result = yield* input
+      .requestPairing({ environmentId }, { sessionId: client.sessionId, scopes: client.scopes })
       .pipe(
         Effect.mapError((error) => new HubError({ reason: "unreachable", message: error.message })),
       );
@@ -314,7 +315,14 @@ export const layer = Layer.unwrap(
       Hub,
       Effect.gen(function* () {
         const remote = yield* makeRemoteRunner;
-        const api = yield* makeHub({ local: yield* HubRunner, remote });
+        const environment = yield* ServerEnvironment.ServerEnvironment;
+        const pairing = yield* PeerClientPairing.PeerClientPairing;
+        const api = yield* makeHub({
+          local: yield* HubRunner,
+          remote,
+          here: yield* environment.getDescriptor,
+          requestPairing: pairing.request,
+        });
         yield* startHubSync({ hubUrl, remote });
         return { api };
       }),

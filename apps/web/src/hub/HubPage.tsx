@@ -257,7 +257,7 @@ export function HubPage() {
           <T>Hub</T>
         </h1>
       </WorkspacePageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
         <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
           {overview === null ? (
             <p className="text-sm text-muted-foreground">

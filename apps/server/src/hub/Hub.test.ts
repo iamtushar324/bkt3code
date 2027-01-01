@@ -17,8 +17,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as PeerClientPairing from "../peer/PeerClientPairing.ts";
 import { makeHub } from "./Hub.ts";
 import { HubError } from "./HubError.ts";
 import type { HubRunner } from "./HubRunner.ts";
@@ -43,7 +41,7 @@ const thread: HubThreadExport = {
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-test" },
   runtimeMode: "full-access",
   interactionMode: "default",
-  updatedAt: new Date().toISOString(),
+  updatedAt: "1970-01-01T00:00:00.000Z",
   working: false,
   codeVersion: "turn-1",
   messages: [{ role: "user", text: "Please fix it", createdAt: "2027-01-01T00:00:00.000Z" }],
@@ -84,15 +82,12 @@ const layerTest = Layer.unwrap(
     const fileSystem = yield* FileSystem.FileSystem;
     return HubStore.layer(yield* fileSystem.makeTempDirectoryScoped({ prefix: "hub-test-" }));
   }),
-).pipe(
-  Layer.merge(
-    Layer.mock(ServerEnvironment.ServerEnvironment)({
-      getDescriptor: Effect.succeed({ environmentId: hubId, label: "Hub" } as never),
-    }),
-  ),
-  Layer.merge(Layer.mock(PeerClientPairing.PeerClientPairing)({})),
-  Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
-);
+).pipe(Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)));
+
+const server = {
+  here: { environmentId: hubId, label: "Hub" },
+  requestPairing: () => Effect.die("not used"),
+};
 
 const copyOnce = Effect.fn("test.copyOnce")(function* () {
   const store = yield* HubStore.HubStore;
@@ -114,6 +109,7 @@ it.effect("continues a stopped runner's session once, for the people it belongs 
     const store = yield* HubStore.HubStore;
     const adopted: Array<HubAdoptInput> = [];
     const hub = yield* makeHub({
+      ...server,
       local: runner({
         adopt: (input, bundlePath) => {
           assert.isNotNull(bundlePath);
@@ -152,7 +148,11 @@ it.effect("continues a stopped runner's session once, for the people it belongs 
 it.effect("refuses to move a session whose runner answers", () =>
   Effect.gen(function* () {
     yield* copyOnce();
-    const hub = yield* makeHub({ local: runner({}), remote: () => runner({}) });
+    const hub = yield* makeHub({
+      ...server,
+      local: runner({}),
+      remote: () => runner({}),
+    });
     const error = yield* Effect.flip(
       hub.move(
         { userId: owner, canManage: false },
@@ -168,6 +168,7 @@ it.effect("a retry after a lost answer uses the same move", () =>
     yield* copyOnce();
     const ids: Array<string> = [];
     const hub = yield* makeHub({
+      ...server,
       local: runner({
         adopt: (input) => {
           ids.push(input.handoffId);

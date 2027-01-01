@@ -28,18 +28,22 @@ export class HubRequestError extends Schema.TaggedError<HubRequestError>()("HubR
 
 const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String }));
 
-const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+const decodeOverview = Schema.decodeUnknownEffect(Schema.toCodecJson(HubOverview));
+const decodeTranscript = Schema.decodeUnknownEffect(Schema.toCodecJson(HubTranscript));
+const decodeMove = Schema.decodeUnknownEffect(Schema.toCodecJson(HubMoveResult));
+const decodePair = Schema.decodeUnknownEffect(Schema.toCodecJson(HubPairResult));
+const decodeDone = Schema.decodeUnknownEffect(Schema.Struct({ ok: Schema.Boolean }));
+
+const call = <A, E>(
   request: HttpClientRequest.HttpClientRequest,
-  schema: S,
-): Promise<S["Type"]> =>
+  decode: (body: unknown) => Effect.Effect<A, E>,
+): Promise<A> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const response = yield* client.execute(request);
       if (response.status === 200) {
-        return yield* response.json.pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(Schema.toCodecJson(schema))),
-        );
+        return yield* response.json.pipe(Effect.flatMap(decode));
       }
       const message = yield* response.json.pipe(
         Effect.flatMap(decodeRefusal),
@@ -54,20 +58,20 @@ const url = (path: string) => resolvePrimaryEnvironmentHttpUrl(`${HUB_ROUTE}/${p
 const post = (path: string, body: unknown) =>
   HttpClientRequest.post(url(path)).pipe(HttpClientRequest.bodyJsonUnsafe(body));
 
-export const readHubOverview = () => call(HttpClientRequest.get(url("overview")), HubOverview);
+export const readHubOverview = () => call(HttpClientRequest.get(url("overview")), decodeOverview);
 
 export const readHubTranscript = (environmentId: EnvironmentId, threadId: ThreadId) =>
   call(
     HttpClientRequest.get(
       `${url("transcript")}?environment=${encodeURIComponent(environmentId)}&thread=${encodeURIComponent(threadId)}`,
     ),
-    HubTranscript,
+    decodeTranscript,
   );
 
-export const moveHubThread = (input: HubMoveInput) => call(post("move", input), HubMoveResult);
+export const moveHubThread = (input: HubMoveInput) => call(post("move", input), decodeMove);
 
 export const pairHubRunner = (environmentId: EnvironmentId) =>
-  call(post("pair", { environmentId }), HubPairResult);
+  call(post("pair", { environmentId }), decodePair);
 
 export const updateHubRunner = (input: HubRunnerUpdateInput) =>
-  call(post("runner-settings", input), Schema.Struct({ ok: Schema.Boolean }));
+  call(post("runner-settings", input), decodeDone);
