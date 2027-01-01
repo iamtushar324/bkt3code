@@ -1,0 +1,89 @@
+# The hub
+
+The hub is one T3 server that other T3 servers, called runners, are linked to. People open the hub
+only. They see every runner, and nobody adds a runner on their own computer.
+
+The hub does four things:
+
+- **One list.** An admin links a runner once. Each signed-in person then gets it in the app.
+- **Auto.** It places a new session on a runner that has the project, by load, and shows the reason.
+- **A saved copy.** It keeps the chat and the code of each runner session for 30 days.
+- **A move.** When a runner does not answer, a person can continue its session on another runner.
+
+The code is in `apps/server/src/hub/` and `apps/web/src/hub/`. Runners use the normal server
+links of T3 Code, so a runner needs no extra software and no second protocol.
+
+## What it does not protect against
+
+- **The hub's own machine.** The saved copy is a folder on the hub. Today the hub, its copy and the
+  test runner are all on dev-server-1. When dev-server-1 fails, all of them are gone. The copy helps
+  only when a runner on a different machine fails.
+- **Sessions of the hub itself.** They are not copied: the copy would be on the same disk.
+- **Work after the last save.** The hub looks for changes every 20 seconds and saves the files when a
+  turn ends. What a stopped turn did after that is lost.
+- **Things outside git.** Ignored files (`.env`), running processes, terminals and scheduled tasks do
+  not move. The copy holds messages, not the full output of each tool.
+
+A move never starts alone. A network fault looks the same as a dead server, and two servers that
+continue one session would both change code. A person decides, and the old runner is told not to
+continue the session before the hub shows it as online again.
+
+There is one small gap. When a runner starts while the hub does not answer, it waits some seconds and
+then starts normally. The hub stops a moved session on it at the next check.
+
+## Turn it on
+
+Set these on the hub server and restart it:
+
+| Variable             | Value                                                       |
+| -------------------- | ----------------------------------------------------------- |
+| `T3CODE_HUB_ENABLED` | `1`                                                         |
+| `T3CODE_HUB_URL`     | The https address of the hub, which the runners must reach  |
+| `T3CODE_HUB_DIR`     | Optional. The folder of the saved copy; default `hub` in the state folder |
+
+Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
+
+## Add a runner
+
+1. Run the same T3 build on the new machine, with its own empty state folder and an https address that
+   browsers can reach.
+2. Give it the same Clerk settings as the hub. Without sign-in, only admins may open the runner.
+3. Sign the agents in there (Claude, Codex) and add the repositories as projects. A session can only
+   move to a runner that has a project of the same git repository.
+4. On the hub, open **Settings → Linked environments** and link the runner with full access.
+5. Open **Hub**. The runner must show as online in about 20 seconds.
+
+To take a runner out of Auto, turn off **Takes new sessions** on the Hub page. To remove it, remove
+its link.
+
+## Move the hub to another server
+
+The chats and code of the saved copy are in one folder, `T3CODE_HUB_DIR`. The links are in the state
+folder of the hub.
+
+1. Stop the hub service.
+2. Copy its whole state folder to the new server, the hub folder included. A copy of a running
+   database can be damaged, so stop it first.
+3. Start the service there with the same `T3CODE_HUB_*` values, and point the domain to it.
+
+Keep the domain. Each runner saves the hub address, and a new address reaches a runner only when the
+hub contacts it.
+
+## A Mac with an Intel processor as a runner
+
+Nothing in the hub code depends on Linux or ARM. These limits come from T3 Code itself, and were read
+from the source, not tested on a Mac:
+
+- **No ready-made `t3` command.** The single-file build crashes at startup on Intel Macs, so the
+  installer refuses it. Run the server with Node: `node apps/server/dist/bin.mjs serve`.
+- **Install dependencies on the Mac.** `node-pty` and `koffi` contain machine code. A copy of
+  `node_modules` from the Linux server does not work.
+- **The CI artifact has no Mac resource monitor.** It contains the Linux one only. Build
+  `native/resource-monitor` on the Mac, or that information is missing for the runner.
+- **Start at boot** needs launchd. Our deploy scripts are for systemd. The Mac must not sleep, and the
+  user must be logged in, because Claude keeps its sign-in in that user's Keychain.
+- **No memory limits for agents.** These use systemd. A heavy build can slow the whole Mac.
+- **File names.** The normal Mac disk does not separate upper and lower case. A repository with two
+  names that differ only in case breaks there.
+- **Updates.** Nothing installs new builds on the Mac. It must run the same build as the hub.
+- **Ignored `.env` files** must be put there by hand.

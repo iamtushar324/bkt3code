@@ -19,6 +19,9 @@ Per-environment detail lives next to the scripts: [`deploy/t3/README.md`](../../
 [`deploy/expbkt3/README.md`](../../deploy/expbkt3/README.md),
 [`deploy/stage/README.md`](../../deploy/stage/README.md).
 
+Stage is also a [hub](./hub.md). Its test runner is a second server on the same host:
+[`deploy/stage-runner/README.md`](../../deploy/stage-runner/README.md).
+
 ### One clone per environment
 
 Each checkout in the table is its own clone of `origin`, with only its
