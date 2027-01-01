@@ -23,7 +23,6 @@ import * as DateTime from "effect/DateTime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -340,9 +339,7 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     yield* store.beginMove(environmentId, moved).pipe(
       Effect.andThen(requireStopped(environmentId)),
       Effect.andThen(store.startMove(environmentId, handoffId)),
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit) ? Effect.void : store.returnMove(environmentId, handoffId),
-      ),
+      Effect.onError(() => store.returnMove(environmentId, handoffId).pipe(Effect.ignore)),
     );
     return yield* askTarget(environmentId, moved, "first");
   }, moving.withPermits(1));

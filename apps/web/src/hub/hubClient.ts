@@ -38,28 +38,28 @@ const decodeMove = Schema.decodeUnknownEffect(Schema.toCodecJson(HubMoveResult))
 const decodePair = Schema.decodeUnknownEffect(Schema.toCodecJson(HubPairResult));
 const decodeDone = Schema.decodeUnknownEffect(Schema.Struct({ ok: Schema.Boolean }));
 
-const ask = <A, E>(
+const ask = Effect.fn("hub.ask")(function* <A, E>(
   request: HttpClientRequest.HttpClientRequest,
   decode: (body: unknown) => Effect.Effect<A, E>,
-) =>
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client.execute(request);
-    if (response.status === 200) {
-      return yield* response.json.pipe(Effect.flatMap(decode));
-    }
-    const message = yield* response.json.pipe(
-      Effect.flatMap(decodeRefusal),
-      Effect.map((refusal) => refusal.error),
-      Effect.orElseSucceed(() => `The hub answered HTTP ${response.status}.`),
-    );
-    return yield* new HubRequestError({ message, status: response.status });
-  }).pipe(Effect.provide(PrimaryEnvironmentHttpLayer.layer));
+) {
+  const client = yield* HttpClient.HttpClient;
+  const response = yield* client.execute(request);
+  if (response.status === 200) {
+    return yield* response.json.pipe(Effect.flatMap(decode));
+  }
+  const message = yield* response.json.pipe(
+    Effect.flatMap(decodeRefusal),
+    Effect.map((refusal) => refusal.error),
+    Effect.orElseSucceed(() => `The hub answered HTTP ${response.status}.`),
+  );
+  return yield* new HubRequestError({ message, status: response.status });
+});
 
 const call = <A, E>(
   request: HttpClientRequest.HttpClientRequest,
   decode: (body: unknown) => Effect.Effect<A, E>,
-): Promise<A> => Effect.runPromise(ask(request, decode));
+): Promise<A> =>
+  Effect.runPromise(ask(request, decode).pipe(Effect.provide(PrimaryEnvironmentHttpLayer.layer)));
 
 const url = (path: string) => resolvePrimaryEnvironmentHttpUrl(`${HUB_ROUTE}/${path}`);
 const post = (path: string, body: unknown) =>
@@ -77,7 +77,9 @@ export const hubThreadsAtom = Atom.make((get) => {
   const limit = get(hubThreadLimitAtom);
   return get(hubOverviewAtom) === null
     ? Effect.succeed(NO_THREADS)
-    : ask(HttpClientRequest.get(`${url("threads")}?limit=${limit}`), decodeThreads);
+    : ask(HttpClientRequest.get(`${url("threads")}?limit=${limit}`), decodeThreads).pipe(
+        Effect.provide(PrimaryEnvironmentHttpLayer.layer),
+      );
 });
 
 export const readHubTranscript = (environmentId: EnvironmentId, threadId: ThreadId) =>
