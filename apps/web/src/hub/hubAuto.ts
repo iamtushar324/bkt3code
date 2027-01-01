@@ -11,16 +11,28 @@ import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { hubOverviewAtom } from "./hubClient";
+import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
-/** Whether this app is served by a hub that answered. */
-export const useOnHub = () => useAtomValue(hubOverviewAtom) !== null;
+type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
 
-/** On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides. */
-export const isAutoEnabled = (
-  settings: Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">,
-  onHub: boolean,
-) => (onHub ? settings.hubAutoEnabled : settings.loadBalancingEnabled);
+/** Whether this app is served by a hub; null until the server said so. */
+export const useOnHub = () => useAtomValue(isHubAtom);
+
+/**
+ * On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides.
+ * Until the server said which, Auto needs both, so it never ignores that it was turned off.
+ */
+export const isAutoEnabled = (settings: AutoSettings, onHub: boolean | null) =>
+  (onHub === false || settings.hubAutoEnabled) && (onHub === true || settings.loadBalancingEnabled);
+
+/** What the switch saves, so that it still holds when the server says what it is. */
+export const autoSettingsFor = (
+  enabled: boolean,
+  onHub: boolean | null,
+): Partial<AutoSettings> => ({
+  ...(onHub === false ? {} : { hubAutoEnabled: enabled }),
+  ...(onHub === true ? {} : { loadBalancingEnabled: enabled }),
+});
 
 /** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
 export const hubWeights = (

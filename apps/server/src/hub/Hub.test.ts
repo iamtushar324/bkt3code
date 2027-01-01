@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   EnvironmentId,
+  EnvironmentUserId,
   type HubAdoptInput,
   type HubMovedThread,
   type HubRunnerStatus,
@@ -596,7 +597,7 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
 
 it.effect("takes only silence, not a wrong answer, for a runner that is down", () =>
   Effect.gen(function* () {
-    const reasonAt = (answer: number | null, staysLinked = true) => {
+    const reasonAt = (answer: number | null, staysLinked = true, resolves = false) => {
       let isAsked = false;
       return makeRemoteRunner.pipe(
         Effect.flatMap((remote) => Effect.flip(remote(runnerId).status)),
@@ -610,7 +611,13 @@ it.effect("takes only silence, not a wrong answer, for a runner that is down", (
                 : Option.none(),
             ),
           resolve: () =>
-            Effect.fail(new PeerLinkError({ reason: "unreachable", message: "No answer." })),
+            resolves
+              ? Effect.succeed({
+                  url: "https://runner.test",
+                  token: "token",
+                  link: { label: "Runner" },
+                })
+              : Effect.fail(new PeerLinkError({ reason: "unreachable", message: "No answer." })),
         } as never),
         Effect.provideService(
           HttpClient.HttpClient,
@@ -631,6 +638,8 @@ it.effect("takes only silence, not a wrong answer, for a runner that is down", (
     assert.strictEqual(yield* reasonAt(502), "unreachable");
     // Unlinked while it was asked.
     assert.strictEqual(yield* reasonAt(502, false), "forbidden");
+    assert.strictEqual(yield* reasonAt(503, true, true), "unreachable");
+    assert.strictEqual(yield* reasonAt(503, false, true), "forbidden");
     const silent = yield* Effect.forkChild(reasonAt(null));
     yield* TestClock.adjust("5 seconds");
     assert.strictEqual(yield* Fiber.join(silent), "unreachable");
@@ -656,10 +665,12 @@ it.effect("carries a session and its files in one body", () =>
 it.effect("admits a link only when its approver is an operator or an organization admin", () =>
   Effect.gen(function* () {
     const link = { peerLink: true, access: "full-access", operator: false } as const;
-    assert.isTrue(yield* mayActAsHub({ ...link, userId: UserId.make("user-admin") }));
-    assert.isTrue(yield* mayActAsHub({ ...link, userId: owner, operator: true }));
-    assert.isFalse(yield* mayActAsHub({ ...link, userId: owner }));
-    const admin = { ...link, userId: UserId.make("user-admin") };
+    assert.isTrue(yield* mayActAsHub({ ...link, userId: EnvironmentUserId.make("user-admin") }));
+    assert.isTrue(
+      yield* mayActAsHub({ ...link, userId: EnvironmentUserId.make(owner), operator: true }),
+    );
+    assert.isFalse(yield* mayActAsHub({ ...link, userId: EnvironmentUserId.make(owner) }));
+    const admin = { ...link, userId: EnvironmentUserId.make("user-admin") };
     assert.isFalse(yield* mayActAsHub({ ...admin, access: "read-only" }));
     assert.isFalse(yield* mayActAsHub({ ...admin, peerLink: false }));
   }).pipe(

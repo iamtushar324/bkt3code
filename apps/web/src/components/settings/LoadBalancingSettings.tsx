@@ -6,7 +6,7 @@ import {
   useClientSettingsHydrated,
   updateClientSettings,
 } from "~/hooks/useSettings";
-import { isAutoEnabled, useOnHub } from "~/hub/hubAuto"; // T3-CUSTOM(expbkt3)
+import { autoSettingsFor, isAutoEnabled, useOnHub } from "~/hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -84,11 +84,7 @@ export function LoadBalancingSettings({
           checked={settings.loadBalancingEnabled}
           disabled={!settingsHydrated}
           // T3-CUSTOM(expbkt3): a hub has its own switch, which is on by default.
-          onCheckedChange={(enabled) =>
-            updateClientSettings(
-              onHub ? { hubAutoEnabled: enabled } : { loadBalancingEnabled: enabled },
-            )
-          }
+          onCheckedChange={(enabled) => updateClientSettings(autoSettingsFor(enabled, onHub))}
         />
       }
     >

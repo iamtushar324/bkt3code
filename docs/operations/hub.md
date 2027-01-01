@@ -60,16 +60,22 @@ Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
    move to a runner that has a project of the same git repository.
 4. On the runner, create a pairing link under **Settings → Sharing & access**. The code works for five
    minutes. The runner accepts the hub only when an organization admin created this code, and only while
-   that person is an admin. A code of `t3 pair` names no person, so the runner refuses it.
+   that person is an admin. A code of `t3 pair` names no person, so the runner refuses it. A server reads
+   the roles from Clerk every two minutes, when somebody needs them. So a role change can take some
+   minutes, and while Clerk does not answer the last known roles stay in use.
 5. On the hub's own machine, link the runner. Type the line `<runner address> <code>` when it waits for
    input, then press Ctrl+D. The web app has the same under **Settings → Environments**, but only for a
    session with administrator access, which a normal sign-in does not have.
 
    ```bash
-   t3 environment link --from - --access full-access --base-dir <state folder of the hub>
+   t3 environment link --from - --access full-access --base-dir <base folder of the hub>
    ```
 
-6. Open **Hub**. The runner must show as online in about 20 seconds.
+   The base folder is the `--base-dir` value of the hub's service, for stage `/home/ubuntu/.t3/stage-dev`.
+   It is not the `userdata` folder in it.
+
+6. Open **Hub**. The hub asks the runner every 20 seconds, and an open page asks the hub every 30 seconds.
+   So the runner must show as online in about a minute.
 
 The hub gives each person the projects on the runner that they have on the hub. It only adds access. When
 a person loses a project on the hub, remove them from that project on each runner too.

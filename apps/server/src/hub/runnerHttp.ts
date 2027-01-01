@@ -39,7 +39,7 @@ const refusal = (status: number, error: string) =>
 /**
  * Whether this link may act as the hub, which reads the sessions of every person. An admin's
  * own sign-in and the codes it creates never carry `access:write`, so the role counts too.
- * It is read on each request: a link stops working when its approver is no longer an admin.
+ * It is read on each request from the cached member list, so a role change takes some minutes.
  */
 export const mayActAsHub = Effect.fn("hub.mayActAsHub")(function* (
   client: Pick<EnvironmentAuth.McpClientSession, "access" | "operator" | "peerLink" | "userId">,

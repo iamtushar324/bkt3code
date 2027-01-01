@@ -83,13 +83,11 @@ export const makeRemoteRunner = Effect.gen(function* () {
         ),
       { concurrency: "unbounded" },
     );
-    // Without its link the hub can no longer stop the runner, so silence is not enough then.
-    yield* linkedUrls(environmentId);
     return answers.includes(true);
   });
 
   return (environmentId: EnvironmentId): RemoteRunner => {
-    const call = Effect.fn("RemoteRunner.call")(function* (
+    const ask = Effect.fn("RemoteRunner.ask")(function* (
       request: (url: string) => HttpClientRequest.HttpClientRequest,
       timeout: Duration.Duration,
     ) {
@@ -150,6 +148,15 @@ export const makeRemoteRunner = Effect.gen(function* () {
         : (REASONS[response.status] ?? "failed");
       return yield* new HubError({ reason, message });
     });
+    const call = (...input: Parameters<typeof ask>) =>
+      ask(...input).pipe(
+        Effect.catch((error) =>
+          // Without its link the hub can no longer stop the runner, so silence is not enough then.
+          error.reason === "unreachable"
+            ? linkedUrls(environmentId).pipe(Effect.andThen(Effect.fail(error)))
+            : Effect.fail(error),
+        ),
+      );
 
     const read = <S extends Schema.Top>(schema: S) => {
       const decode = Schema.decodeUnknownEffect(Schema.toCodecJson(schema));
