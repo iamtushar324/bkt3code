@@ -44,7 +44,7 @@ import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { HubError, hubFailure } from "./HubError.ts";
-import { markMovedThreads } from "./movedThreads.ts";
+import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
 
 /** Events read for one page of changes; the sequence key bounds the scan. */
 const CHANGE_WINDOW = 5_000;
@@ -83,7 +83,7 @@ export class HubRunner extends Context.Service<
 const repositoryKeyOf = (project: Pick<Project, "repositoryIdentity"> | undefined) =>
   project?.repositoryIdentity ? repositoryGroupingKeyOf(project.repositoryIdentity) : null;
 
-/** The newest messages that fit an import, oldest first. */
+/** The newest messages that fit an import, oldest first, and whether any did not. */
 export const importableMessages = (
   messages: ReadonlyArray<{
     readonly role: string;
@@ -93,11 +93,14 @@ export const importableMessages = (
     readonly notification?: unknown;
     readonly delegatedCompletion?: unknown;
   }>,
-): ReadonlyArray<OrchestratorMcpImportedMessage> => {
+): {
+  readonly messages: ReadonlyArray<OrchestratorMcpImportedMessage>;
+  readonly truncated: boolean;
+} => {
   const kept: Array<OrchestratorMcpImportedMessage> = [];
   let bytes = 0;
+  let truncated = messages.length >= MAX_MESSAGES;
   for (const message of messages.toReversed()) {
-    if (kept.length === MAX_MESSAGES) break;
     if (
       message.streaming ||
       message.notification !== undefined ||
@@ -111,10 +114,14 @@ export const importableMessages = (
       createdAt: DateTime.formatIso(message.createdAt),
     };
     bytes += Buffer.byteLength(JSON.stringify(copy)) + 1;
-    if (bytes > MAX_MESSAGE_BYTES) break;
+    if (bytes > MAX_MESSAGE_BYTES || kept.length === MAX_MESSAGES) {
+      truncated = true;
+      break;
+    }
+    truncated ||= message.text.length > MAX_MESSAGE_LENGTH;
     kept.push(copy);
   }
-  return kept.reverse();
+  return { messages: kept.reverse(), truncated };
 };
 
 const make = Effect.gen(function* () {
@@ -136,7 +143,7 @@ const make = Effect.gen(function* () {
   const home = yield* HostProcess.HomeDirectory;
 
   // Resolving an identity can start git, so one answer serves a minute of polls.
-  const listProjects = yield* Effect.cachedWithTTL(
+  const [listProjects, forgetProjects] = yield* Effect.cachedInvalidateWithTTL(
     projects.listPage({ cursor: 0, limit: 1_000 }).pipe(
       Effect.map((page) => page.projects.filter((project) => project.deletedAt === null)),
       Effect.mapError(hubFailure("The projects could not be read.")),
@@ -212,8 +219,17 @@ const make = Effect.gen(function* () {
     Effect.mapError(hubFailure("The changed sessions could not be read.")),
   );
 
+  /** Reads the list again when it misses: the project can be newer than the kept list. */
+  const findProject = (matches: (project: Project) => boolean) => {
+    const find = listProjects.pipe(Effect.map((all) => all.find(matches)));
+    return find.pipe(
+      Effect.flatMap((found) =>
+        found === undefined ? forgetProjects.pipe(Effect.andThen(find)) : Effect.succeed(found),
+      ),
+    );
+  };
   const projectOf = (projectId: Project["id"]) =>
-    listProjects.pipe(Effect.map((all) => all.find((project) => project.id === projectId)));
+    findProject((project) => project.id === projectId);
 
   const exportThread: HubRunnerApi["exportThread"] = Effect.fn("HubRunner.exportThread")(
     function* (threadId) {
@@ -231,6 +247,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(hubFailure("The chat could not be read.")));
       const project = yield* projectOf(shell.projectId);
       const completedAt = shell.latestRunCompletedAt;
+      const handoff = shell.handoff?.state === "failed" ? null : (shell.handoff ?? null);
       return {
         threadId,
         title: shell.title,
@@ -244,7 +261,15 @@ const make = Effect.gen(function* () {
         updatedAt: DateTime.formatIso(shell.updatedAt),
         working: shell.activeRunId !== null,
         codeVersion: completedAt == null ? null : DateTime.formatIso(completedAt),
-        messages: importableMessages(messages),
+        ...importableMessages(messages),
+        handoff:
+          handoff === null
+            ? null
+            : {
+                environmentId: handoff.environmentId,
+                label: handoff.label,
+                threadId: handoff.state === "departed" ? handoff.threadId : null,
+              },
       };
     },
   );
@@ -266,13 +291,14 @@ const make = Effect.gen(function* () {
     const outDir = yield* fileSystem
       .makeTempDirectoryScoped({ prefix: "t3-hub-" })
       .pipe(Effect.mapError(hubFailure("There is no temp space for the files.")));
+    const packId = yield* random.uuidV4();
     const packed = yield* git
-      .pack({ cwd, handoffId: yield* random.uuidV4(), outDir })
+      .pack({ cwd, handoffId: packId, outDir })
       .pipe(Effect.mapError((error) => new HubError({ reason: "code", message: error.message })));
     yield* fileSystem
       .copyFile(packed.bundlePath, outPath)
       .pipe(Effect.mapError(hubFailure("The files could not be saved.")));
-    return { branch: packed.branch, tip: packed.tip, snapshot: packed.snapshot };
+    return { packId, branch: packed.branch, tip: packed.tip, snapshot: packed.snapshot };
   }, Effect.scoped);
 
   const unpack = Effect.fn("HubRunner.unpack")(function* (
@@ -305,7 +331,7 @@ const make = Effect.gen(function* () {
       .apply({
         repoRoot: project.workspaceRoot,
         worktreePath,
-        handoffId,
+        handoffId: code.packId,
         bundlePath,
         branch: code.branch,
         tip: code.tip,
@@ -318,7 +344,7 @@ const make = Effect.gen(function* () {
 
   const adopt: HubRunnerApi["adopt"] = Effect.fn("HubRunner.adopt")(function* (input, bundlePath) {
     const { thread, handoffId } = input;
-    const project = (yield* listProjects).find(
+    const project = yield* findProject(
       (candidate) =>
         thread.repositoryKey !== null && repositoryKeyOf(candidate) === thread.repositoryKey,
     );
@@ -414,7 +440,10 @@ const make = Effect.gen(function* () {
 
   const fence: HubRunner["Service"]["fence"] = Effect.fn("HubRunner.fence")(
     function* (moved) {
-      yield* markMovedThreads(orchestrator, moved, { interrupt: true });
+      yield* markMovedThreads(orchestrator, moved);
+      for (const move of moved) {
+        if (!move.returned) yield* stopMovedThread(orchestrator, move);
+      }
     },
     Effect.mapError(hubFailure("A moved session could not be stopped.")),
   );

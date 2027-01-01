@@ -17,7 +17,6 @@ const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
   version: null,
   resources: null,
   activeSessions: 0,
-  savedSessions: 0,
   ...overrides,
 });
 
@@ -32,7 +31,6 @@ it("keeps Auto away from a switched-off runner and prefers the one with fewer se
       runner("busy", { activeSessions: 3 }),
       runner("free", {}),
     ],
-    threads: [],
   };
   const weights = hubWeights(overview, ids, { other: 20 });
   expect(weights["off"]).toBe(0);

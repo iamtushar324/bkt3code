@@ -5,6 +5,8 @@ import { useCallback, useState } from "react";
 import { hasClerkPublicConfig } from "../../cloud/publicConfig";
 import { logoutPrimaryEnvironment } from "../../environments/primary";
 import { isElectron } from "../../env";
+// T3-CUSTOM(expbkt3): the hub's runners.
+import { signOutOfHubRunners } from "../../hub/hubSignOut";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 
@@ -14,6 +16,7 @@ export async function performWebLogout(input: {
   readonly redirectToSignIn: () => void;
 }): Promise<void> {
   await input.logoutEnvironment();
+  signOutOfHubRunners(); // T3-CUSTOM(expbkt3): and the sessions on the hub's runners.
   await input.signOutClerk();
   input.redirectToSignIn();
 }

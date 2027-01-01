@@ -3,6 +3,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, HubRunner, HubSavedThread, HubTranscript } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -29,7 +31,13 @@ import { toastManager } from "../components/ui/toast";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { isElectron } from "../env";
 import { formatRelativeTimeLabel } from "../timestampFormat";
-import { hubOverviewAtom, moveHubThread, readHubTranscript, updateHubRunner } from "./hubClient";
+import {
+  hubOverviewAtom,
+  hubThreadsAtom,
+  moveHubThread,
+  readHubTranscript,
+  updateHubRunner,
+} from "./hubClient";
 import { refreshHub } from "./hubConnections";
 
 const GIBIBYTE = 1024 ** 3;
@@ -96,7 +104,6 @@ function RunnerRow({ runner, canManage }: { runner: HubRunner; canManage: boolea
           : gt`${{ cpu: Math.round(resources.cpuUtilization * 100) }}% CPU, ${{ memory: (resources.availableMemoryBytes / GIBIBYTE).toFixed(1) }} GB free`}
       </TableCell>
       <TableCell>{runner.online ? runner.activeSessions : "–"}</TableCell>
-      <TableCell>{runner.isHub ? "–" : runner.savedSessions}</TableCell>
       <TableCell>
         <Switch
           aria-label={gt`Auto may use ${{ label }}`}
@@ -210,6 +217,11 @@ function SavedChat({
           : gt`Files saved ${{ saved: formatRelativeTimeLabel(thread.codeSavedAt, undefined, m) }}.`}{" "}
         {thread.codeNote}
       </p>
+      {transcript.truncated ? (
+        <p className="text-sm text-muted-foreground">
+          <T>This chat is long, so the copy does not hold all of it.</T>
+        </p>
+      ) : null}
       <ol className="flex flex-col gap-3">
         {messages.map((message, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- a saved chat never reorders
@@ -233,12 +245,15 @@ export function HubPage() {
   const overview = useAtomValue(hubOverviewAtom);
   const [open, setOpen] = useState<HubTranscript | null>(null);
   const runners = overview?.runners ?? [];
-  const threads = overview?.threads ?? [];
+  const saved = useAtomValue(hubThreadsAtom);
+  const threads = Option.getOrElse(AsyncResult.value(saved), () => []);
   const runnerOf = (thread: HubSavedThread) =>
     runners.find((runner) => runner.environmentId === thread.environmentId);
-  // A session whose runner answers is opened there; only a stopped runner's session moves here.
+  // Only a stopped runner's session moves here, and a move without an answer can be tried again.
+  const canMove = (thread: HubSavedThread) =>
+    thread.moveUnfinished || (thread.movedTo === null && runnerOf(thread)?.online === false);
   const targetsOf = (thread: HubSavedThread) =>
-    thread.movedTo !== null || runnerOf(thread)?.online === true
+    !canMove(thread)
       ? null
       : runners.filter((runner) => runner.online && runner.environmentId !== thread.environmentId);
   const read = (thread: HubSavedThread) => {
@@ -282,7 +297,6 @@ export function HubPage() {
                       <TableHead>{gt`State`}</TableHead>
                       <TableHead>{gt`Load`}</TableHead>
                       <TableHead>{gt`Running sessions`}</TableHead>
-                      <TableHead>{gt`Saved sessions`}</TableHead>
                       <TableHead>{gt`Auto may use it`}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -327,7 +341,9 @@ export function HubPage() {
                         <TableCell>
                           {thread.movedTo === null
                             ? (runnerOf(thread)?.label ?? gt`Removed runner`)
-                            : gt`Moved to ${{ label: thread.movedTo.label }}`}
+                            : thread.movedTo.threadId === null
+                              ? gt`Move to ${{ label: thread.movedTo.label }} not finished`
+                              : gt`Moved to ${{ label: thread.movedTo.label }}`}
                         </TableCell>
                         <TableCell>
                           {formatRelativeTimeLabel(thread.updatedAt, undefined, m)}

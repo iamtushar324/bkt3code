@@ -23,10 +23,16 @@ links of T3 Code, so a runner needs no extra software and no second protocol.
   turn ends. What a stopped turn did after that is lost.
 - **Things outside git.** Ignored files (`.env`), running processes, terminals and scheduled tasks do
   not move. The copy holds messages, not the full output of each tool.
+- **Very long chats.** The copy keeps the newest 2,000 messages, 4 MB of text, and 200,000 characters
+  of one message. The Hub page says when a chat did not fit. Files are not saved above 50 MB.
 
 A move never starts alone. A network fault looks the same as a dead server, and two servers that
 continue one session would both change code. A person decides, and the old runner is told not to
 continue the session before the hub shows it as online again.
+
+If the new runner does not answer during a move, the hub keeps the move open and holds the old runner.
+It asks the new runner again until it gets an answer. If that runner never returns, remove its link,
+then move the session to another one.
 
 There is one small gap. When a runner starts while the hub does not answer, it waits some seconds and
 then starts normally. The hub stops a moved session on it at the next check.
@@ -47,7 +53,8 @@ Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
 
 1. Run the same T3 build on the new machine, with its own empty state folder and an https address that
    browsers can reach.
-2. Give it the same Clerk settings as the hub. Without sign-in, only admins may open the runner.
+2. Give it the same Clerk settings as the hub. Then turn on **Require Clerk identity** on the runner, in
+   its user management settings. It is off on a new server, and then only admins may open the runner.
 3. Sign the agents in there (Claude, Codex) and add the repositories as projects. A session can only
    move to a runner that has a project of the same git repository.
 4. On the hub, open **Settings → Linked environments** and link the runner with full access.

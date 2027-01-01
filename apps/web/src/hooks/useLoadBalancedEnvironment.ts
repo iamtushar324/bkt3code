@@ -7,7 +7,7 @@ import { useContext } from "react";
 
 import { serverEnvironment } from "../state/server";
 // T3-CUSTOM(expbkt3): the hub's view of its runners.
-import { announceAutoChoice, useHubWeights } from "../hub/hubAuto";
+import { announceAutoChoice, currentHubWeights, useHubWeights } from "../hub/hubAuto";
 
 // Mirrors the freshness window in chooseLoadBalancedEnvironment.
 const HOST_RESOURCES_FRESH_MS = 15_000;
@@ -58,6 +58,8 @@ export function useLoadBalancedEnvironment(
     }
   };
   const refreshSelection = async (ids: readonly EnvironmentId[]) => {
+    // T3-CUSTOM(expbkt3): a draft that is ready to send no longer names its candidates above.
+    const sendWeights = currentHubWeights(ids, ownWeights);
     const candidates = await Promise.all(
       ids.map(async (environmentId) => {
         const result = await executeAtomQuery(
@@ -69,7 +71,7 @@ export function useLoadBalancedEnvironment(
           environmentId,
           resources: result._tag === "Success" ? result.value : null,
           receivedAt: Date.now(),
-          weight: weights[environmentId] ?? 50,
+          weight: sendWeights[environmentId] ?? 50, // T3-CUSTOM(expbkt3)
           alwaysOn: registry.get(serverEnvironment.configValueAtom(environmentId))?.environment
             .alwaysOn,
         };

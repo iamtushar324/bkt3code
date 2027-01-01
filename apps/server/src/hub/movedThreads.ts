@@ -21,6 +21,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { ACTIVE_RUN_STATUSES, isActiveRun } from "../orchestration-v2/ThreadManagementService.ts";
+import { HubError } from "./HubError.ts";
 
 const ENROLLMENT_FILE = "hub-runner.json";
 const ASK_TIMEOUT = Duration.seconds(5);
@@ -30,44 +32,78 @@ const ASK_RETRY = Schedule.spaced("3 seconds").pipe(Schedule.upTo({ times: 3 }))
 const decodeEnrollment = Schema.decodeUnknownEffect(Schema.fromJsonString(HubEnrollment));
 const encodeEnrollment = Schema.encodeEffect(Schema.fromJsonString(HubEnrollment));
 
-/** Marks the sessions as continued elsewhere, which refuses new turns here. */
+/** Marks the sessions as continued elsewhere, which refuses new turns here, or frees them. */
 export const markMovedThreads = Effect.fn("hub.markMovedThreads")(function* (
   orchestrator: Pick<Orchestrator.OrchestratorV2["Service"], "dispatch" | "getThreadShell">,
   moved: ReadonlyArray<HubMovedThread>,
-  options: { readonly interrupt: boolean },
 ) {
   for (const move of moved) {
     const shell = yield* orchestrator.getThreadShell(move.threadId);
     if (shell === null || shell.deletedAt !== null) continue;
     const current = shell.handoff ?? null;
-    if (current?.state !== "departed" || current.handoffId !== move.handoffId) {
-      yield* orchestrator.dispatch({
-        type: "thread.handoff.update",
-        commandId: CommandId.make(`command:hub-moved:${move.threadId}:${move.handoffId}`),
-        threadId: move.threadId,
-        expected: current?.state ?? null,
-        handoff: {
-          state: "departed",
-          handoffId: move.handoffId,
-          environmentId: move.targetEnvironmentId,
-          label: move.targetLabel,
-          threadId: move.targetThreadId,
-        },
-      });
-    }
-    if (options.interrupt && shell.activeRunId !== null) {
-      yield* orchestrator.dispatch({
-        type: "run.interrupt",
-        commandId: CommandId.make(
-          `command:hub-moved:${move.threadId}:${move.handoffId}:${shell.activeRunId}`,
-        ),
-        threadId: move.threadId,
-        runId: shell.activeRunId,
-        reason: `This session continues on ${move.targetLabel}.`,
-        holdQueue: true,
-      });
-    }
+    const isMarked =
+      current?.state === "departed" &&
+      current.handoffId === move.handoffId &&
+      current.threadId === move.targetThreadId;
+    if (move.returned ? current?.handoffId !== move.handoffId : isMarked) continue;
+    yield* orchestrator.dispatch({
+      type: "thread.handoff.update",
+      commandId: CommandId.make(
+        `command:hub-moved:${move.threadId}:${move.handoffId}:${move.returned ? "returned" : move.targetThreadId}`,
+      ),
+      threadId: move.threadId,
+      expected: current?.state ?? null,
+      handoff: move.returned
+        ? null
+        : {
+            state: "departed",
+            handoffId: move.handoffId,
+            environmentId: move.targetEnvironmentId,
+            label: move.targetLabel,
+            threadId: move.targetThreadId,
+          },
+    });
   }
+});
+
+const STOP_CHECKS = 20;
+
+/** Stops every turn of a marked session and returns only once none is left. */
+export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
+  orchestrator: Pick<
+    Orchestrator.OrchestratorV2["Service"],
+    "dispatch" | "getThreadRecords" | "getThreadShell"
+  >,
+  move: HubMovedThread,
+) {
+  if ((yield* orchestrator.getThreadShell(move.threadId)) === null) return;
+  const activeRuns = orchestrator
+    .getThreadRecords(move.threadId, ["runs"], { runStatuses: ACTIVE_RUN_STATUSES })
+    .pipe(Effect.map(({ runs }) => runs.filter(isActiveRun)));
+  for (let check = 0; check < STOP_CHECKS; check += 1) {
+    // Read after the mark, so a turn that started just before it is seen too.
+    const runs = yield* activeRuns;
+    if (runs.length === 0) return;
+    for (const run of runs) {
+      yield* (
+        orchestrator
+          .dispatch({
+            type: "run.interrupt",
+            commandId: CommandId.make(
+              `command:hub-moved:${move.threadId}:${move.handoffId}:${run.id}`,
+            ),
+            threadId: move.threadId,
+            runId: run.id,
+            reason: `This session continues on ${move.targetLabel}.`,
+            holdQueue: true,
+          })
+          // A turn that ended meanwhile refuses this; the next check decides.
+          .pipe(Effect.ignore)
+      );
+    }
+    yield* Effect.sleep("1 second");
+  }
+  return yield* new HubError({ reason: "failed", message: "A moved session did not stop here." });
 });
 
 const enrollmentPath = Effect.gen(function* () {
@@ -116,7 +152,7 @@ export const withHubFence = <A, E, R>(
 ) =>
   askHub().pipe(
     Effect.provide(FetchHttpClient.layer),
-    Effect.flatMap((moved) => markMovedThreads(orchestrator, moved, { interrupt: false })),
+    Effect.flatMap((moved) => markMovedThreads(orchestrator, moved)),
     Effect.catchCause((cause) =>
       Effect.logWarning("The hub did not say which sessions moved; it will call later", cause),
     ),

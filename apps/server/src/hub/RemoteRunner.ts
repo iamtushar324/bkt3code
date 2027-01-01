@@ -8,9 +8,11 @@ import {
   HubRunnerStatus,
   HubThreadExport,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpBody from "effect/http/HttpBody";
@@ -18,6 +20,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import { HubError, hubFailure } from "./HubError.ts";
 import type { HubRunnerApi } from "./HubRunner.ts";
@@ -34,7 +37,10 @@ const REASONS: Readonly<Record<number, HubError["reason"]>> = {
   404: "not_found",
   409: "no_project",
   422: "code",
-  500: "failed",
+  // A proxy in front of a runner that is down.
+  502: "unreachable",
+  503: "unreachable",
+  504: "unreachable",
 };
 
 const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String }));
@@ -54,13 +60,16 @@ export const makeRemoteRunner = Effect.gen(function* () {
       request: (url: string) => HttpClientRequest.HttpClientRequest,
       timeout: Duration.Duration,
     ) {
-      const resolved = yield* links
-        .resolve(environmentId)
-        .pipe(
-          Effect.mapError(
-            (error) => new HubError({ reason: "unreachable", message: error.message }),
-          ),
-        );
+      const resolved = yield* links.resolve(environmentId).pipe(
+        Effect.mapError(
+          (error) =>
+            // Only silence counts as a runner that is down; an ended link does not.
+            new HubError({
+              reason: error.reason === "unreachable" ? "unreachable" : "forbidden",
+              message: error.message,
+            }),
+        ),
+      );
       const response = yield* httpClient
         .execute(
           request(`${resolved.url}${HUB_RUNNER_ROUTE}`).pipe(
@@ -80,7 +89,15 @@ export const makeRemoteRunner = Effect.gen(function* () {
               }),
           ),
         );
-      if (response.status === 200) return response;
+      if (response.status === 200) {
+        // The runner renews the link each time it is used, and says when it now ends.
+        const renewed = Option.flatMap(
+          Option.fromNullishOr(response.headers[LINK_EXPIRES_AT_HEADER]),
+          DateTime.make,
+        );
+        if (Option.isSome(renewed)) yield* links.recordExpiry(environmentId, renewed.value);
+        return response;
+      }
       const message = yield* response.json.pipe(
         Effect.flatMap(decodeRefusal),
         Effect.map((refusal) => refusal.error),
@@ -88,7 +105,7 @@ export const makeRemoteRunner = Effect.gen(function* () {
           () => `${resolved.link.label} answered HTTP ${response.status}. Check its version.`,
         ),
       );
-      return yield* new HubError({ reason: REASONS[response.status] ?? "unreachable", message });
+      return yield* new HubError({ reason: REASONS[response.status] ?? "failed", message });
     });
 
     const read = <S extends Schema.Top>(schema: S) => {

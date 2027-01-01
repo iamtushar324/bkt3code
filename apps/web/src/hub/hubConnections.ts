@@ -20,10 +20,11 @@ import { FetchHttpClient } from "effect/http";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readTeamClerkToken } from "../state/teamIdentityToken";
-import { hubOverviewAtom, pairHubRunner, readHubOverview } from "./hubClient";
+import { hubOverviewAtom, isHubRequestError, pairHubRunner, readHubOverview } from "./hubClient";
+import { HUB_RUNNERS_STORAGE_KEY, onHubSignOut } from "./hubSignOut";
 
-const STORAGE_KEY = "t3code:hub-runners";
 const REFRESH_MS = 30_000;
+const RETRY_MS = 3_000;
 /** A session is replaced this long before it ends, while its runner still answers. */
 const RENEW_BEFORE_MS = 24 * 60 * 60_000;
 
@@ -47,17 +48,25 @@ const EMPTY: StoredState = { userId: null, runners: [] };
 const decodeState = Schema.decodeUnknownOption(StoredState);
 const encodeState = Schema.encodeSync(StoredState);
 
-const readStored = Option.liftThrowable(() => window.localStorage.getItem(STORAGE_KEY));
+const readStored = Option.liftThrowable(() => window.localStorage.getItem(HUB_RUNNERS_STORAGE_KEY));
 const writeStored = Option.liftThrowable((state: StoredState) =>
-  window.localStorage.setItem(STORAGE_KEY, encodeState(state)),
+  window.localStorage.setItem(HUB_RUNNERS_STORAGE_KEY, encodeState(state)),
 );
+
+const RECHECK_MS = 10 * 60_000;
+/** A kept session gets a new one after this many checks without an answer. */
+const MAX_SILENT_CHECKS = 3;
 
 let state: StoredState | null = null;
 let registrations: ReadonlyArray<PlatformConnectionRegistration> = [];
-/** Runners whose kept session this page already tested. */
-const checked = new Set<string>();
+/** Whether the hub named the person on this page; until then no kept session is used. */
+let confirmed = false;
+/** Counts the sign-outs, so an answer from before one is dropped. */
+let signOuts = 0;
+/** When each runner last accepted its kept session, and how often it gave no answer since. */
+const checks = new Map<string, { readonly at: number; readonly silent: number }>();
 let refreshing: Promise<void> | null = null;
-let refreshedAt = 0;
+let nextRefreshAt = 0;
 
 const toRegistration = (runner: StoredRunner) => {
   const connectionId = `hub:${runner.environmentId}`;
@@ -94,15 +103,25 @@ const loadState = () => {
   return stored;
 };
 
-/** Whether the runner still accepts the kept session; no answer counts as accepted. */
+/** Forgets every session of this person on the runners: they signed out. */
+const clearHubRunners = () => {
+  signOuts += 1;
+  confirmed = false;
+  checks.clear();
+  setState(EMPTY);
+  appAtomRegistry.set(hubOverviewAtom, null);
+};
+onHubSignOut(clearHubRunners);
+
+/** Whether the runner still accepts the kept session; null when it gave no answer. */
 const sessionHolds = (runner: StoredRunner) =>
   Effect.runPromise(
     fetchRemoteSessionState({
       httpBaseUrl: runner.httpBaseUrl,
       bearerToken: runner.token,
     }).pipe(
-      Effect.map((session) => session.authenticated),
-      Effect.orElseSucceed(() => true),
+      Effect.map((session): boolean | null => session.authenticated),
+      Effect.orElseSucceed(() => null),
       Effect.provide(FetchHttpClient.layer),
     ),
   );
@@ -128,16 +147,24 @@ const pair = async (runner: HubRunner): Promise<StoredRunner> => {
 
 const connectRunner = async (runner: HubRunner, kept: StoredRunner | undefined) => {
   if (!runner.online) return kept;
+  const id = runner.environmentId;
   if (kept !== undefined && kept.expiresAt - Date.now() > RENEW_BEFORE_MS) {
-    if (checked.has(runner.environmentId)) return kept;
-    if (await sessionHolds(kept)) {
-      checked.add(runner.environmentId);
+    const last = checks.get(id) ?? { at: 0, silent: 0 };
+    if (Date.now() - last.at < RECHECK_MS) return kept;
+    const accepted = await sessionHolds(kept);
+    if (accepted === true) {
+      checks.set(id, { at: Date.now(), silent: 0 });
+      return kept;
+    }
+    // The hub reaches it, so after some tries its address here must be an old one.
+    if (accepted === null && last.silent + 1 < MAX_SILENT_CHECKS) {
+      checks.set(id, { at: 0, silent: last.silent + 1 });
       return kept;
     }
   }
   try {
     const paired = await pair(runner);
-    checked.add(runner.environmentId);
+    checks.set(id, { at: Date.now(), silent: 0 });
     return paired;
   } catch (error) {
     console.warn("Could not connect to a runner of the hub", runner.label, error);
@@ -145,23 +172,47 @@ const connectRunner = async (runner: HubRunner, kept: StoredRunner | undefined) 
   }
 };
 
-const applyOverview = async (overview: HubOverview) => {
-  appAtomRegistry.set(hubOverviewAtom, overview.enabled ? overview : null);
-  const current = loadState();
+/** Runners this person added themselves; the hub must not replace those connections. */
+const savedByHand = async () => {
+  // Loaded late: the catalog is built on the runtime that this module is a part of.
+  const { environmentCatalog } = await import("../connection/catalog");
+  const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
+  if (!catalog.isReady) return null;
+  return new Set(
+    [...catalog.entries.values()].flatMap(({ target }) =>
+      "connectionId" in target && target.connectionId === `hub:${target.environmentId}`
+        ? []
+        : [target.environmentId],
+    ),
+  );
+};
+
+/** Returns false when something on this page was not ready, so it asks again soon. */
+const applyOverview = async (overview: HubOverview): Promise<boolean> => {
+  const before = signOuts;
   if (!overview.enabled) {
-    if (current.runners.length > 0) setState(EMPTY);
-    return;
+    appAtomRegistry.set(hubOverviewAtom, null);
+    if (loadState().runners.length > 0) setState(EMPTY);
+    return true;
   }
+  const byHand = await savedByHand();
+  if (byHand === null) return false;
+  if (signOuts !== before) return true;
+  const current = loadState();
+  const isSamePerson = current.userId === overview.userId;
   // Somebody else signed in here: their access must not use the earlier person's sessions.
-  const own = current.userId === overview.userId ? current.runners : [];
-  // Clerk loads after the app; without its token a runner would refuse the person.
-  if (overview.userId !== null && (await readTeamClerkToken()) === null) {
-    setState({ userId: overview.userId, runners: own });
-    return;
+  const own = isSamePerson ? current.runners : [];
+  if (!isSamePerson) {
+    checks.clear();
+    setState({ userId: overview.userId, runners: [] });
   }
+  confirmed = true;
+  appAtomRegistry.set(hubOverviewAtom, overview);
+  // Clerk loads after the app; without its token a runner would refuse the person.
+  if (overview.userId !== null && (await readTeamClerkToken()) === null) return false;
   const runners = await Promise.all(
     overview.runners
-      .filter((runner) => !runner.isHub)
+      .filter((runner) => !runner.isHub && !byHand.has(runner.environmentId))
       .map((runner) =>
         connectRunner(
           runner,
@@ -169,20 +220,31 @@ const applyOverview = async (overview: HubOverview) => {
         ),
       ),
   );
+  if (signOuts !== before) return true;
   setState({
     userId: overview.userId,
     runners: runners.filter((runner) => runner !== undefined),
   });
+  return true;
 };
+
+/** The hub no longer knows this browser's session. */
+const isSignedOut = (error: unknown) =>
+  isHubRequestError(error) && (error.status === 401 || error.status === 403);
 
 /** Asks the hub now; the page calls it after it changed something. */
 export const refreshHub = () => {
+  const before = signOuts;
   refreshing ??= readHubOverview()
-    .then(applyOverview)
-    .catch((error: unknown) => console.warn("The hub did not answer", error))
-    .finally(() => {
+    .then((overview) => (signOuts === before ? applyOverview(overview) : true))
+    .catch((error: unknown) => {
+      if (isSignedOut(error)) clearHubRunners();
+      else console.warn("The hub did not answer", error);
+      return true;
+    })
+    .then((ready) => {
       refreshing = null;
-      refreshedAt = Date.now();
+      nextRefreshAt = Date.now() + (ready ? REFRESH_MS : RETRY_MS);
     });
   return refreshing;
 };
@@ -193,12 +255,12 @@ export const withHubRunners = <E, R>(
 ) =>
   platform.pipe(
     Effect.map((own) => {
-      loadState();
       // Without the primary there is no hub to ask, and its answer would not be its own.
       if (own.length === 0) return own;
-      if (Date.now() - refreshedAt > REFRESH_MS && document.visibilityState === "visible") {
+      if (Date.now() > nextRefreshAt && document.visibilityState === "visible") {
         void refreshHub();
       }
+      if (!confirmed) return own;
       const ids = new Set(own.map((registration) => registration.target.environmentId));
       return [
         ...own,

@@ -13,6 +13,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -22,6 +23,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { HubError, hubErrorStatus, hubFailure, isHubError } from "./HubError.ts";
 import { HubRunner } from "./HubRunner.ts";
@@ -48,7 +50,7 @@ const admitHub = Effect.gen(function* () {
     .pipe(Effect.mapError(hubFailure("The link was not accepted.", "forbidden")));
   if (!client.peerLink || client.access !== "full-access") return yield* forbidden;
   if (client.userId !== null && !client.operator) return yield* forbidden;
-  return request;
+  return { request, linkExpiresAt: client.linkExpiresAt };
 });
 
 /** Admits the hub, runs the handler, and answers a failure with its sentence. */
@@ -63,7 +65,19 @@ const route = <E, R>(
     method,
     `${HUB_RUNNER_ROUTE}/${name}`,
     admitHub.pipe(
-      Effect.flatMap(handler),
+      Effect.flatMap(({ request, linkExpiresAt }) =>
+        handler(request).pipe(
+          Effect.map((response) =>
+            linkExpiresAt === undefined
+              ? response
+              : HttpServerResponse.setHeader(
+                  response,
+                  LINK_EXPIRES_AT_HEADER,
+                  DateTime.formatIso(linkExpiresAt),
+                ),
+          ),
+        ),
+      ),
       Effect.catch((error) =>
         isHubError(error)
           ? (error.reason === "failed"

@@ -27,6 +27,12 @@ export const hubWeights = (
   return adjusted;
 };
 
+/** The same at the moment of sending, for the machines that are compared then. */
+export const currentHubWeights = (
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  weights: Readonly<Record<string, number>>,
+) => hubWeights(appAtomRegistry.get(hubOverviewAtom), environmentIds, weights);
+
 export const useHubWeights = (
   environmentIds: ReadonlyArray<EnvironmentId>,
   weights: Readonly<Record<string, number>>,

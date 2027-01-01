@@ -1,6 +1,6 @@
 // T3-CUSTOM(expbkt3): keeps the hub's list and copies current. It asks each runner instead
 // of holding a stream, so one that was down is picked up again from its stored position.
-import type { EnvironmentId, HubRunnerStatus } from "@t3tools/contracts";
+import type { EnvironmentId, HubRunnerStatus, ThreadId } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
@@ -9,7 +9,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -31,51 +31,71 @@ export const hashToken = Effect.fn("hub.hashToken")(function* (token: string) {
   );
 });
 
-/** Copies what changed on one runner since the last copy, then moves its position on. */
-export const copyRunner = Effect.fn("HubSync.copyRunner")(function* (
+type Source = Pick<RemoteRunner, "changes" | "exportThread" | "bundle">;
+
+const copyThread = Effect.fn("HubSync.copyThread")(function* (
   environmentId: EnvironmentId,
-  cursor: number,
-  runner: Pick<RemoteRunner, "changes" | "exportThread" | "bundle">,
+  threadId: ThreadId,
+  runner: Source,
 ) {
   const store = yield* HubStore;
   const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+  const random = yield* SecureRandom.SecureRandom;
+  const thread = yield* runner.exportThread(threadId);
+  if (thread === null) return yield* store.removeThread(environmentId, threadId);
+  const before = yield* store.thread(environmentId, threadId);
+  yield* store.saveThread(environmentId, thread);
+  const version = thread.codeVersion;
+  // Files are copied between turns only: a turn leaves them half written.
+  if (thread.working || version === null || before?.codeVersion === version) return;
+  const incoming = store.bundlePath({ packId: yield* random.uuidV4() });
+  yield* runner.bundle(threadId, incoming).pipe(
+    Effect.flatMap((code) =>
+      fileSystem
+        .rename(incoming, store.bundlePath(code))
+        .pipe(
+          Effect.mapError(hubFailure("The files could not be saved.")),
+          Effect.andThen(store.saveCode(environmentId, threadId, version, code)),
+        ),
+    ),
+    // Git cannot pack this folder, and asking again before the next turn gives the same answer.
+    Effect.catchIf(
+      (error) => error.reason === "code",
+      (error) => store.codeNotSaved(environmentId, threadId, version, error.message),
+    ),
+    Effect.ensuring(fileSystem.remove(incoming, { force: true }).pipe(Effect.ignore)),
+  );
+});
+
+/** Queues what changed on one runner since the last copy, then copies what is queued. */
+export const copyRunner = Effect.fn("HubSync.copyRunner")(function* (
+  environmentId: EnvironmentId,
+  cursor: number,
+  runner: Source,
+) {
+  const store = yield* HubStore;
   let after = cursor;
   let more = true;
   while (more) {
     const changes = yield* runner.changes(after);
-    for (const threadId of changes.threadIds) {
-      const thread = yield* runner.exportThread(threadId);
-      if (thread === null) {
-        yield* store.removeThread(environmentId, threadId);
-        continue;
-      }
-      const before = yield* store.thread(environmentId, threadId);
-      yield* store.saveThread(environmentId, thread);
-      const version = thread.codeVersion;
-      // Files are copied between turns only: a turn leaves them half written.
-      if (thread.working || version === null || before?.codeVersion === version) continue;
-      const target = store.bundlePath(environmentId, threadId);
-      const incoming = `${target}.new`;
-      yield* fileSystem
-        .makeDirectory(path.dirname(target), { recursive: true, mode: 0o700 })
-        .pipe(Effect.mapError(hubFailure("The files could not be saved.")));
-      yield* runner.bundle(threadId, incoming).pipe(
-        Effect.tap(() => fileSystem.rename(incoming, target)),
-        Effect.flatMap((code) => store.saveCode(environmentId, threadId, version, code)),
-        Effect.catchIf(
-          (error) => error._tag === "HubError" && error.reason !== "unreachable",
-          (error) => store.codeNotSaved(environmentId, threadId, version, error.message),
-        ),
-        Effect.mapError((error) =>
-          error._tag === "HubError" ? error : hubFailure("The files could not be saved.")(error),
-        ),
-        Effect.ensuring(fileSystem.remove(incoming, { force: true }).pipe(Effect.ignore)),
-      );
-    }
     after = changes.nextAfter;
     more = changes.more;
-    yield* store.setCursor(environmentId, after);
+    yield* store.enqueue(environmentId, changes.threadIds, after);
+  }
+  for (const { threadId, attempts } of yield* store.queued(environmentId)) {
+    yield* copyThread(environmentId, threadId, runner).pipe(
+      Effect.andThen(store.dequeue(environmentId, threadId)),
+      Effect.catchIf(
+        // A runner that went away keeps its queue for its return.
+        (error) => error.reason !== "unreachable",
+        (error) =>
+          Effect.logWarning("The hub could not copy a session; it tries again later", {
+            environmentId,
+            threadId,
+            error,
+          }).pipe(Effect.andThen(store.requeue(environmentId, threadId, attempts))),
+      ),
+    );
   }
 });
 
@@ -83,6 +103,8 @@ export const copyRunner = Effect.fn("HubSync.copyRunner")(function* (
 export const startHubSync = Effect.fn("HubSync.start")(function* (input: {
   readonly hubUrl: string;
   readonly remote: (environmentId: EnvironmentId) => RemoteRunner;
+  /** Ends the moves whose target did not answer. */
+  readonly settleMoves: Effect.Effect<void, HubError>;
 }) {
   const store = yield* HubStore;
   const links = yield* PeerLinks.PeerLinks;
@@ -111,7 +133,11 @@ export const startHubSync = Effect.fn("HubSync.start")(function* (input: {
     // Before anything else: a runner that came back must stop what moved away from it.
     const moved = yield* store.movedFrom(environmentId, "unconfirmed");
     if (moved.length > 0) {
-      yield* remote.fence(moved);
+      const fenced = yield* remote.fence(moved).pipe(Effect.result);
+      if (Result.isFailure(fenced)) {
+        yield* store.runnerFailed(environmentId, fenced.failure.message);
+        return;
+      }
       yield* store.confirmMoves(environmentId, moved);
     }
     yield* store.runnerAnswered(environmentId, status);
@@ -156,6 +182,12 @@ export const startHubSync = Effect.fn("HubSync.start")(function* (input: {
   );
 
   yield* forkParked(poll.pipe(Effect.repeat(Schedule.spaced(POLL_INTERVAL))));
+  yield* forkParked(
+    input.settleMoves.pipe(
+      Effect.catchCause((cause) => Effect.logWarning("The hub could not end a move", cause)),
+      Effect.repeat(Schedule.spaced(POLL_INTERVAL)),
+    ),
+  );
   yield* forkParked(
     store.removeOldThreads.pipe(
       Effect.catchCause((cause) => Effect.logWarning("The hub could not remove old copies", cause)),

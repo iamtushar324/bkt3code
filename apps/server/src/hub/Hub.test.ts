@@ -14,22 +14,24 @@ import {
 } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeHub } from "./Hub.ts";
 import { HubError } from "./HubError.ts";
 import type { HubRunner } from "./HubRunner.ts";
 import * as HubStore from "./HubStore.ts";
 import { copyRunner, hashToken } from "./HubSync.ts";
-import { markMovedThreads } from "./movedThreads.ts";
+import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
 import { packAdopt, unpackAdopt } from "./runnerWire.ts";
 
 const hubId = EnvironmentId.make("env-hub");
 const runnerId = EnvironmentId.make("env-runner");
 const threadId = ThreadId.make("thread-1");
 const owner = UserId.make("user-owner");
-const code = { branch: "work", tip: "a".repeat(40), snapshot: "b".repeat(40) };
+const code = { packId: "pack-0001", branch: "work", tip: "a".repeat(40), snapshot: "b".repeat(40) };
 
 const thread: HubThreadExport = {
   threadId,
@@ -45,6 +47,8 @@ const thread: HubThreadExport = {
   working: false,
   codeVersion: "turn-1",
   messages: [{ role: "user", text: "Please fix it", createdAt: "2027-01-01T00:00:00.000Z" }],
+  truncated: false,
+  handoff: null,
 };
 
 const status: HubRunnerStatus = {
@@ -123,7 +127,8 @@ it.effect("continues a stopped runner's session once, for the people it belongs 
     const other = { userId: UserId.make("user-other"), canManage: true };
     const move = { environmentId: runnerId, threadId, targetEnvironmentId: hubId };
 
-    assert.deepStrictEqual((yield* hub.overview(other)).threads, []);
+    assert.deepStrictEqual(yield* hub.threads(other), []);
+    assert.strictEqual((yield* hub.threads(person)).length, 1);
     assert.strictEqual((yield* Effect.flip(hub.move(other, move))).reason, "not_found");
 
     const moved = yield* hub.move(person, move);
@@ -163,27 +168,108 @@ it.effect("refuses to move a session whose runner answers", () =>
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
 
-it.effect("a retry after a lost answer uses the same move", () =>
+it.effect("holds the source while a target's answer is lost, and frees it after a refusal", () =>
   Effect.gen(function* () {
     yield* copyOnce();
+    const store = yield* HubStore.HubStore;
     const ids: Array<string> = [];
+    let isSourceBack = false;
+    let answer: ReturnType<HubRunner["Service"]["adopt"]> = Effect.fail(unreachable);
     const hub = yield* makeHub({
       ...server,
       local: runner({
         adopt: (input) => {
           ids.push(input.handoffId);
-          return ids.length === 1
-            ? Effect.fail(unreachable)
-            : Effect.succeed({ threadId: ThreadId.make("thread-moved") });
+          return answer;
         },
       }),
-      remote: () => runner({ status: Effect.fail(unreachable) }),
+      remote: () =>
+        runner({
+          status: Effect.suspend(() =>
+            isSourceBack ? Effect.succeed(status) : Effect.fail(unreachable),
+          ),
+        }),
     });
     const person = { userId: owner, canManage: false };
     const move = { environmentId: runnerId, threadId, targetEnvironmentId: hubId };
     yield* Effect.flip(hub.move(person, move));
-    yield* hub.move(person, move);
+    const held = yield* store.movedFrom(runnerId, "all");
+    assert.deepStrictEqual(
+      held.map((item) => item.returned),
+      [false],
+    );
+    yield* store.confirmMoves(runnerId, held);
+
+    // The source is back and held, and the same move still ends.
+    isSourceBack = true;
+    answer = Effect.succeed({ threadId: held[0]!.targetThreadId });
+    yield* hub.settleMoves;
     assert.strictEqual(new Set(ids).size, 1);
+    assert.strictEqual(ids.length, 2);
+    assert.strictEqual((yield* hub.threads(person))[0]?.moveUnfinished, false);
+    assert.deepStrictEqual(yield* store.movedFrom(runnerId, "unconfirmed"), []);
+
+    yield* store.returnMove(runnerId, ids[0]!);
+    const returned = yield* store.movedFrom(runnerId, "unconfirmed");
+    assert.strictEqual(returned[0]?.returned, true);
+    yield* store.confirmMoves(runnerId, returned);
+    assert.deepStrictEqual(yield* store.movedFrom(runnerId, "all"), []);
+  }).pipe(Effect.provide(layerTest), Effect.scoped),
+);
+
+it.effect("does not move a session that already left, or one of an unlinked runner", () =>
+  Effect.gen(function* () {
+    const store = yield* HubStore.HubStore;
+    yield* store.addRunner(runnerId, "Runner");
+    const elsewhere = EnvironmentId.make("env-elsewhere");
+    const hub = yield* makeHub({
+      ...server,
+      local: runner({}),
+      remote: () => runner({ status: Effect.fail(unreachable) }),
+    });
+    const person = { userId: owner, canManage: false };
+    const move = { environmentId: runnerId, threadId, targetEnvironmentId: hubId };
+    const leaving = { environmentId: elsewhere, label: "Elsewhere", threadId: null };
+    yield* store.saveThread(runnerId, { ...thread, handoff: leaving });
+    assert.strictEqual((yield* Effect.flip(hub.move(person, move))).reason, "invalid");
+    yield* store.saveThread(runnerId, {
+      ...thread,
+      handoff: { ...leaving, threadId: ThreadId.make("thread-there") },
+    });
+    assert.strictEqual((yield* hub.move(person, move)).environmentId, elsewhere);
+
+    yield* store.saveThread(runnerId, thread);
+    yield* store.removeRunner(runnerId);
+    assert.strictEqual((yield* Effect.flip(hub.move(person, move))).reason, "invalid");
+  }).pipe(Effect.provide(layerTest), Effect.scoped),
+);
+
+it.effect("one session that cannot be read does not hold the others", () =>
+  Effect.gen(function* () {
+    const store = yield* HubStore.HubStore;
+    yield* store.addRunner(runnerId, "Runner");
+    const broken = ThreadId.make("thread-broken");
+    yield* copyRunner(
+      runnerId,
+      0,
+      runner({
+        changes: () =>
+          Effect.succeed({
+            threadIds: [broken, threadId],
+            nextAfter: 7,
+            reset: false,
+            more: false,
+          }),
+        exportThread: (id) =>
+          id === broken
+            ? Effect.fail(new HubError({ reason: "failed", message: "Broken." }))
+            : Effect.succeed({ ...thread, codeVersion: null }),
+      }),
+    );
+    assert.isNotNull(yield* store.thread(runnerId, threadId));
+    assert.deepStrictEqual(yield* store.queued(runnerId), []);
+    yield* TestClock.adjust("1 minute");
+    assert.deepStrictEqual(yield* store.queued(runnerId), [{ threadId: broken, attempts: 1 }]);
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
 
@@ -214,26 +300,29 @@ it.effect("marks a moved session and stops its turn", () =>
       targetEnvironmentId: hubId,
       targetLabel: "Hub",
       targetThreadId: ThreadId.make("thread-moved"),
+      returned: false,
     };
     const sent: Array<string> = [];
-    const shell = (handoff: unknown) =>
-      ({ id: threadId, deletedAt: null, activeRunId: "run-1", handoff }) as never;
-    const orchestrator = (handoff: unknown) => ({
-      getThreadShell: () => Effect.succeed(shell(handoff)),
-      dispatch: (command: { readonly type: string }) => {
+    let handoff: unknown;
+    let runs: ReadonlyArray<unknown> = [{ id: "run-1", status: "waiting" }];
+    const orchestrator = {
+      getThreadShell: () => Effect.succeed({ id: threadId, deletedAt: null, handoff } as never),
+      getThreadRecords: () => Effect.sync(() => ({ runs }) as never),
+      dispatch: (command: { readonly type: string; readonly handoff?: unknown }) => {
         sent.push(command.type);
+        if (command.type === "thread.handoff.update") handoff = command.handoff;
+        else runs = [];
         return Effect.succeed({} as never);
       },
-    });
-    yield* markMovedThreads(orchestrator(undefined), [moved], { interrupt: true });
+    };
+    yield* markMovedThreads(orchestrator, [moved]);
+    yield* markMovedThreads(orchestrator, [moved]);
+    const stopping = yield* Effect.forkChild(stopMovedThread(orchestrator, moved));
+    yield* TestClock.adjust("1 second");
+    yield* Fiber.join(stopping);
     assert.deepStrictEqual(sent, ["thread.handoff.update", "run.interrupt"]);
-    sent.length = 0;
-    yield* markMovedThreads(
-      orchestrator({ state: "departed", handoffId: moved.handoffId }),
-      [moved],
-      { interrupt: false },
-    );
-    assert.deepStrictEqual(sent, []);
+    yield* markMovedThreads(orchestrator, [{ ...moved, returned: true }]);
+    assert.isNull(handoff);
   }),
 );
 

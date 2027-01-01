@@ -58,10 +58,24 @@ export const HubThreadExport = Schema.Struct({
   /** Names the last finished turn, so unchanged code is not packed twice. */
   codeVersion: Schema.NullOr(Schema.String),
   messages: Schema.Array(OrchestratorMcpImportedMessage),
+  /** Whether older or longer messages did not fit the copy. */
+  truncated: Schema.Boolean,
+  /** Set while the runner moves the session itself, or after it did. */
+  handoff: Schema.NullOr(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      label: Schema.String,
+      threadId: Schema.NullOr(ThreadId),
+    }),
+  ),
 });
 export type HubThreadExport = typeof HubThreadExport.Type;
 
+const HandoffId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{8,64}$/));
+
 export const HubBundle = Schema.Struct({
+  /** Names the refs inside the bundle; a restore needs the same one. */
+  packId: HandoffId,
   branch: Schema.NullOr(Schema.String),
   tip: Schema.String,
   snapshot: Schema.String,
@@ -70,7 +84,7 @@ export type HubBundle = typeof HubBundle.Type;
 
 export const HubAdoptInput = Schema.Struct({
   sourceEnvironmentId: EnvironmentId,
-  handoffId: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{8,64}$/)),
+  handoffId: HandoffId,
   thread: HubThreadExport,
   bundle: Schema.NullOr(HubBundle),
 });
@@ -79,13 +93,17 @@ export type HubAdoptInput = typeof HubAdoptInput.Type;
 export const HubAdoptResult = Schema.Struct({ threadId: ThreadId });
 export type HubAdoptResult = typeof HubAdoptResult.Type;
 
-/** A session that now continues elsewhere, as its first runner must learn. */
+/**
+ * A session its first runner must not continue. It is sent before the target answers, with
+ * the id the target gives it; `returned` frees the session when the target refused it.
+ */
 export const HubMovedThread = Schema.Struct({
   threadId: ThreadId,
   handoffId: Schema.String,
   targetEnvironmentId: EnvironmentId,
   targetLabel: Schema.String,
   targetThreadId: ThreadId,
+  returned: Schema.Boolean,
 });
 export type HubMovedThread = typeof HubMovedThread.Type;
 
@@ -117,7 +135,6 @@ export const HubRunner = Schema.Struct({
   version: Schema.NullOr(Schema.String),
   resources: Schema.NullOr(HostResourcesSnapshot),
   activeSessions: Schema.Number,
-  savedSessions: Schema.Number,
 });
 export type HubRunner = typeof HubRunner.Type;
 
@@ -133,6 +150,8 @@ export const HubSavedThread = Schema.Struct({
   codeSavedAt: Schema.NullOr(Schema.String),
   /** Why the files are not saved. */
   codeNote: Schema.NullOr(Schema.String),
+  /** A move the hub began whose target did not answer yet. It can be tried again. */
+  moveUnfinished: Schema.Boolean,
   movedTo: Schema.NullOr(
     Schema.Struct({
       environmentId: EnvironmentId,
@@ -150,13 +169,17 @@ export const HubOverview = Schema.Struct({
   /** Whether this person may change which runners take sessions. */
   canManage: Schema.Boolean,
   runners: Schema.Array(HubRunner),
-  threads: Schema.Array(HubSavedThread),
 });
 export type HubOverview = typeof HubOverview.Type;
+
+/** The newest saved sessions of one person. */
+export const HubSavedThreads = Schema.Struct({ threads: Schema.Array(HubSavedThread) });
+export type HubSavedThreads = typeof HubSavedThreads.Type;
 
 export const HubTranscript = Schema.Struct({
   thread: HubSavedThread,
   messages: Schema.Array(OrchestratorMcpImportedMessage),
+  truncated: Schema.Boolean,
 });
 export type HubTranscript = typeof HubTranscript.Type;
 

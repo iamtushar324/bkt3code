@@ -14,6 +14,7 @@ import {
   HubPairInput,
   HubPairResult,
   HubRunnerUpdateInput,
+  HubSavedThreads,
   HubTranscript,
   ThreadId,
 } from "@t3tools/contracts";
@@ -104,6 +105,7 @@ const query = Effect.map(
 );
 
 const answerOverview = answer(HubOverview);
+const answerThreads = answer(HubSavedThreads);
 const answerTranscript = answer(HubTranscript);
 const answerMove = answer(HubMoveResult);
 const answerPair = answer(HubPairResult);
@@ -118,9 +120,21 @@ const overviewRoute = HttpRouter.add(
       const { api } = yield* Hub;
       return yield* answerOverview(
         api === null
-          ? { enabled: false, userId: null, canManage: false, runners: [], threads: [] }
+          ? { enabled: false, userId: null, canManage: false, runners: [] }
           : yield* api.overview(actor),
       );
+    }),
+  ),
+);
+
+const threadsRoute = HttpRouter.add(
+  "GET",
+  `${HUB_ROUTE}/threads`,
+  handled(
+    Effect.gen(function* () {
+      const { actor } = yield* signedIn(AuthOrchestrationReadScope);
+      const api = yield* hubApi;
+      return yield* answerThreads({ threads: [...(yield* api.threads(actor))] });
     }),
   ),
 );
@@ -206,6 +220,7 @@ const movedRoute = HttpRouter.add(
 
 export const hubRouteLayer = Layer.mergeAll(
   overviewRoute,
+  threadsRoute,
   transcriptRoute,
   moveRoute,
   runnerSettingsRoute,

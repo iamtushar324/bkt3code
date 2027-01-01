@@ -12,8 +12,9 @@ import {
   type HubPairResult,
   type HubRunner as HubRunnerView,
   type HubRunnerStatus,
+  type HubSavedThread,
   type HubTranscript,
-  type ThreadId,
+  ThreadId,
   UserId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -22,14 +23,16 @@ import * as DateTime from "effect/DateTime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerClientPairing from "../peer/PeerClientPairing.ts";
-import { HubError } from "./HubError.ts";
+import { HubError, hubFailure } from "./HubError.ts";
 import { HubRunner, type HubRunnerApi } from "./HubRunner.ts";
 import * as HubStore from "./HubStore.ts";
 import { hashToken, startHubSync } from "./HubSync.ts";
@@ -43,12 +46,15 @@ export interface HubActor {
 
 export interface HubApi {
   readonly overview: (actor: HubActor) => Effect.Effect<HubOverview, HubError>;
+  readonly threads: (actor: HubActor) => Effect.Effect<ReadonlyArray<HubSavedThread>, HubError>;
   readonly transcript: (
     actor: HubActor,
     environmentId: EnvironmentId,
     threadId: ThreadId,
   ) => Effect.Effect<HubTranscript, HubError>;
   readonly move: (actor: HubActor, input: HubMoveInput) => Effect.Effect<HubMoveResult, HubError>;
+  /** Tries the moves again whose target did not answer. */
+  readonly settleMoves: Effect.Effect<void, HubError>;
   readonly setTakesSessions: (
     actor: HubActor,
     environmentId: EnvironmentId,
@@ -103,7 +109,6 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
 
   const overview: HubApi["overview"] = Effect.fn("Hub.overview")(function* (actor) {
     const local = yield* input.local.status;
-    const counts = yield* store.threadCounts;
     const view = (
       runner: Pick<
         HubRunnerView,
@@ -117,7 +122,6 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
       version: status?.version ?? null,
       resources: status?.resources ?? null,
       activeSessions: status?.activeSessions ?? 0,
-      savedSessions: counts.get(runner.environmentId) ?? 0,
     });
     const runners = (yield* store.runners).map((runner) =>
       view({ ...runner, isHub: false }, runner.status),
@@ -141,9 +145,6 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
         ),
         ...runners,
       ],
-      threads: (yield* store.threads)
-        .filter((thread) => mayRead(actor, thread))
-        .map((thread) => thread.saved),
     };
   });
 
@@ -152,17 +153,77 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
       const thread = yield* readable(actor, environmentId, threadId);
       const content = yield* store.content(environmentId, threadId);
       if (content === null) return yield* notFound;
-      return { thread, messages: content.thread.messages };
+      return {
+        thread,
+        messages: content.thread.messages,
+        truncated: content.thread.truncated,
+      };
     },
   );
+
+  /** The id the target gives the session: an import derives it from these three. */
+  const targetThreadId = (environmentId: EnvironmentId, threadId: ThreadId, handoffId: string) =>
+    digest
+      .digest(
+        Digest.sha256,
+        new TextEncoder().encode(`${environmentId}\n${threadId}\n${handoffId}`),
+      )
+      .pipe(
+        Effect.map((hash) => ThreadId.make(`thread:import:${Hex.encode(hash).slice(0, 32)}`)),
+        Effect.mapError(hubFailure("The move could not start.")),
+      );
+
+  const runnerAt = (environmentId: EnvironmentId): HubRunnerApi =>
+    environmentId === here.environmentId ? input.local : input.remote(environmentId);
+
+  /** Asks the target, which answers the same each time for one handoff id. */
+  const askTarget = Effect.fn("Hub.askTarget")(function* (
+    environmentId: EnvironmentId,
+    moved: HubMovedThread,
+  ) {
+    const content = yield* store.content(environmentId, moved.threadId);
+    if (content === null) return yield* notFound;
+    const adopted = yield* runnerAt(moved.targetEnvironmentId)
+      .adopt(
+        {
+          sourceEnvironmentId: environmentId,
+          handoffId: moved.handoffId,
+          thread: content.thread,
+          bundle: content.bundle,
+        },
+        content.bundle === null ? null : store.bundlePath(content.bundle),
+      )
+      .pipe(
+        // Without a clear refusal the session may exist there, so the source stays held.
+        Effect.tapError((error) =>
+          error.reason === "unreachable" || error.reason === "failed"
+            ? Effect.void
+            : store.returnMove(environmentId, moved.handoffId),
+        ),
+      );
+    yield* store.finishMove(environmentId, moved.handoffId, adopted.threadId);
+    yield* Effect.logInfo("The hub moved a session of a stopped runner", {
+      environmentId,
+      threadId: moved.threadId,
+      targetEnvironmentId: moved.targetEnvironmentId,
+      targetThreadId: adopted.threadId,
+    });
+    return { environmentId: moved.targetEnvironmentId, threadId: adopted.threadId };
+  });
 
   const move: HubApi["move"] = Effect.fn("Hub.move")(function* (
     actor,
     { environmentId, threadId, targetEnvironmentId },
   ) {
-    const { movedTo } = yield* readable(actor, environmentId, threadId);
-    if (movedTo !== null && movedTo.threadId !== null) {
-      return { environmentId: movedTo.environmentId, threadId: movedTo.threadId };
+    const { movedTo, moveUnfinished } = yield* readable(actor, environmentId, threadId);
+    if (movedTo !== null && !moveUnfinished) {
+      if (movedTo.threadId !== null) {
+        return { environmentId: movedTo.environmentId, threadId: movedTo.threadId };
+      }
+      return yield* new HubError({
+        reason: "invalid",
+        message: `The session was on its way to ${movedTo.label} when its runner stopped. That runner ends the move when it is back.`,
+      });
     }
     if (targetEnvironmentId === environmentId) {
       return yield* new HubError({
@@ -170,66 +231,83 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
         message: "Choose another runner than the one the session is on.",
       });
     }
-    const source = yield* input.remote(environmentId).status.pipe(Effect.option);
-    if (source._tag === "Some") {
-      return yield* new HubError({
-        reason: "invalid",
-        message:
-          "The session's runner answers, so open the session there. Its own Move action takes the whole session along.",
-      });
-    }
-    const content = yield* store.content(environmentId, threadId);
-    if (content === null) return yield* notFound;
-    const isHere = targetEnvironmentId === here.environmentId;
-    const targetLabel = isHere
-      ? here.label
-      : (yield* store.runners).find((runner) => runner.environmentId === targetEnvironmentId)
-          ?.label;
+    const runners = yield* store.runners;
+    const labelOf = (id: EnvironmentId) =>
+      id === here.environmentId
+        ? here.label
+        : runners.find((runner) => runner.environmentId === id)?.label;
+    const targetLabel = labelOf(targetEnvironmentId);
     if (targetLabel === undefined) {
       return yield* new HubError({ reason: "not_found", message: "There is no such runner." });
     }
 
-    const earlier = yield* store.move(environmentId, threadId);
-    if (earlier !== null && earlier.targetEnvironmentId !== targetEnvironmentId) {
-      return yield* new HubError({
-        reason: "invalid",
-        message: "An earlier move of this session has no answer yet. Try that runner again.",
-      });
+    const earlier = moveUnfinished ? yield* store.move(environmentId, threadId) : null;
+    if (earlier !== null && labelOf(earlier.moved.targetEnvironmentId) !== undefined) {
+      if (earlier.moved.targetEnvironmentId !== targetEnvironmentId) {
+        return yield* new HubError({
+          reason: "invalid",
+          message: `An earlier move to ${earlier.moved.targetLabel} has no answer yet. Try that runner again.`,
+        });
+      }
+      return yield* askTarget(environmentId, earlier.moved);
     }
-    const handoffId = earlier?.handoffId ?? (yield* random.uuidV4());
-    yield* store.beginMove(environmentId, threadId, {
+    if (earlier === null) {
+      if (labelOf(environmentId) === undefined) {
+        return yield* new HubError({
+          reason: "invalid",
+          message:
+            "The session's runner is no longer linked, so the hub cannot stop the session there. Link the runner again to move it.",
+        });
+      }
+      const source = yield* input.remote(environmentId).status.pipe(Effect.result);
+      if (Result.isSuccess(source)) {
+        return yield* new HubError({
+          reason: "invalid",
+          message:
+            "The session's runner answers, so open the session there. Its own Move action takes the whole session along.",
+        });
+      }
+      // An answer this hub cannot use still comes from a server that runs.
+      if (source.failure.reason !== "unreachable") return yield* source.failure;
+    }
+    // Asked first, so a target that is down does not hold the session.
+    yield* runnerAt(targetEnvironmentId).status;
+    const handoffId = yield* random.uuidV4();
+    const moved: HubMovedThread = {
+      threadId,
       handoffId,
       targetEnvironmentId,
       targetLabel,
-    });
-    const target = isHere ? input.local : input.remote(targetEnvironmentId);
-    const adopted = yield* target
-      .adopt(
-        {
-          sourceEnvironmentId: environmentId,
-          handoffId,
-          thread: content.thread,
-          bundle: content.bundle,
-        },
-        content.bundle === null ? null : store.bundlePath(environmentId, threadId),
-      )
-      .pipe(
-        // Without an answer the session may exist there; the kept id makes a retry find it.
-        Effect.tapError((error) =>
-          error.reason === "unreachable" || error.reason === "failed"
-            ? Effect.void
-            : store.cancelMove(environmentId, threadId),
-        ),
-      );
-    yield* store.finishMove(environmentId, threadId, adopted.threadId);
-    yield* Effect.logInfo("The hub moved a session of a stopped runner", {
-      environmentId,
-      threadId,
-      targetEnvironmentId,
-      targetThreadId: adopted.threadId,
-    });
-    return { environmentId: targetEnvironmentId, threadId: adopted.threadId };
+      targetThreadId: yield* targetThreadId(environmentId, threadId, handoffId),
+      returned: false,
+    };
+    yield* store.beginMove(environmentId, moved);
+    return yield* askTarget(environmentId, moved);
   }, moving.withPermits(1));
+
+  /** Ends the moves that got no answer, also when their source is back and held. */
+  const settleMoves: HubApi["settleMoves"] = Effect.gen(function* () {
+    const pending = yield* store.pendingMoves;
+    if (pending.length === 0) return;
+    const online = new Set(
+      (yield* store.runners).flatMap((runner) => (runner.online ? [runner.environmentId] : [])),
+    );
+    for (const { environmentId, moved } of pending) {
+      const target = moved.targetEnvironmentId;
+      if (target !== here.environmentId && !online.has(target)) continue;
+      yield* moving.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* store.move(environmentId, moved.threadId);
+          if (current?.state !== "pending" || current.moved.handoffId !== moved.handoffId) return;
+          yield* askTarget(environmentId, moved).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("A move has no answer yet", { threadId: moved.threadId, error }),
+            ),
+          );
+        }),
+      );
+    }
+  }).pipe(Effect.withSpan("Hub.settleMoves"));
 
   const pair: HubApi["pair"] = Effect.fn("Hub.pair")(function* (actor, environmentId, client) {
     const runner = (yield* store.runners).find((item) => item.environmentId === environmentId);
@@ -270,8 +348,13 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     return { environmentId, label: result.label, httpBaseUrl, credential: result.credential };
   });
 
+  const threads: HubApi["threads"] = (actor) =>
+    store.threadsOf(actor.userId).pipe(Effect.map((found) => found.map((thread) => thread.saved)));
+
   return {
     overview,
+    threads,
+    settleMoves,
     transcript,
     move,
     pair,
@@ -323,7 +406,7 @@ export const layer = Layer.unwrap(
           here: yield* environment.getDescriptor,
           requestPairing: pairing.request,
         });
-        yield* startHubSync({ hubUrl, remote });
+        yield* startHubSync({ hubUrl, remote, settleMoves: api.settleMoves });
         return { api };
       }),
     ).pipe(Layer.provide(HubStore.layer(directory)));

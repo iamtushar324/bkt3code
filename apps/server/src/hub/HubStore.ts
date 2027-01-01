@@ -13,9 +13,11 @@ import {
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -24,16 +26,24 @@ import { hubFailure } from "./HubError.ts";
 
 /** Sessions untouched for longer leave the saved copy. */
 const KEEP_DAYS = 30;
+/** The saved sessions one answer lists. */
+const LIST_LIMIT = 500;
+/** A file no saved session names is a leftover of a stopped copy once it is this old. */
+const LEFTOVER_AGE = Duration.hours(1);
+const MAX_RETRY_DELAY_MINUTES = 6 * 60;
 
 const ExportJson = Schema.fromJsonString(Schema.toCodecJson(HubThreadExport));
 const StatusJson = Schema.fromJsonString(Schema.toCodecJson(HubRunnerStatus));
 const BundleJson = Schema.fromJsonString(HubBundle);
+const HandoffJson = Schema.fromJsonString(HubThreadExport.fields.handoff);
 const decodeExport = Schema.decodeUnknownEffect(ExportJson);
 const encodeExport = Schema.encodeEffect(ExportJson);
 const decodeStatus = Schema.decodeUnknownEffect(StatusJson);
 const encodeStatus = Schema.encodeEffect(StatusJson);
 const decodeBundle = Schema.decodeUnknownEffect(BundleJson);
 const encodeBundle = Schema.encodeEffect(BundleJson);
+const decodeHandoff = Schema.decodeUnknownEffect(HandoffJson);
+const encodeHandoff = Schema.encodeEffect(HandoffJson);
 const UserIdsJson = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeUserIds = Schema.decodeUnknownEffect(UserIdsJson);
 const encodeUserIds = Schema.encodeEffect(UserIdsJson);
@@ -62,10 +72,18 @@ interface ThreadRow {
   readonly code_saved_at: string | null;
   readonly code_note: string | null;
   readonly code_version: string | null;
+  readonly handoff_json: string;
+  readonly move_state: MoveState | null;
   readonly target_environment_id: string | null;
   readonly target_label: string | null;
   readonly target_thread_id: string | null;
 }
+
+/**
+ * `pending` until the target answers, then `finished`, or `returned` when it refused. The
+ * source is told of each one, because it can come back between any two of them.
+ */
+type MoveState = "pending" | "finished" | "returned";
 
 interface MoveRow {
   readonly environment_id: string;
@@ -73,7 +91,8 @@ interface MoveRow {
   readonly handoff_id: string;
   readonly target_environment_id: string;
   readonly target_label: string;
-  readonly target_thread_id: string | null;
+  readonly target_thread_id: string;
+  readonly state: MoveState;
 }
 
 export interface StoredRunner {
@@ -95,23 +114,26 @@ export interface StoredThread {
   readonly codeVersion: string | null;
 }
 
-/** A move that is under way has no target session yet; a retry keeps its id. */
 export interface StoredMove {
-  readonly handoffId: string;
-  readonly targetEnvironmentId: EnvironmentId;
-  readonly targetThreadId: ThreadId | null;
+  readonly environmentId: EnvironmentId;
+  readonly moved: HubMovedThread;
+  readonly state: MoveState;
 }
 
-const toMoved = (row: MoveRow & { readonly target_thread_id: string }): HubMovedThread => ({
+const toMoved = (row: MoveRow): HubMovedThread => ({
   threadId: ThreadId.make(row.thread_id),
   handoffId: row.handoff_id,
   targetEnvironmentId: EnvironmentId.make(row.target_environment_id),
   targetLabel: row.target_label,
   targetThreadId: ThreadId.make(row.target_thread_id),
+  returned: row.state === "returned",
 });
 
-const isFinished = (row: MoveRow): row is MoveRow & { readonly target_thread_id: string } =>
-  row.target_thread_id !== null;
+const toMove = (row: MoveRow): StoredMove => ({
+  environmentId: EnvironmentId.make(row.environment_id),
+  moved: toMoved(row),
+  state: row.state,
+});
 
 const make = Effect.fn("HubStore.make")(function* (directory: string) {
   const sql = yield* SqlClient.SqlClient;
@@ -150,6 +172,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       code_version TEXT,
       code_saved_at TEXT,
       code_note TEXT,
+      handoff_json TEXT NOT NULL DEFAULT 'null',
       PRIMARY KEY (environment_id, thread_id)
     )
   `;
@@ -161,9 +184,20 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       handoff_id TEXT NOT NULL,
       target_environment_id TEXT NOT NULL,
       target_label TEXT NOT NULL,
-      target_thread_id TEXT,
+      target_thread_id TEXT NOT NULL,
+      state TEXT NOT NULL,
       moved_at TEXT NOT NULL,
       confirmed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (environment_id, thread_id)
+    )
+  `;
+  // The sessions still to copy, so one that fails does not hold the others.
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS hub_queue (
+      environment_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      due_at TEXT NOT NULL,
       PRIMARY KEY (environment_id, thread_id)
     )
   `;
@@ -173,17 +207,16 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
   // Nothing was asked yet, so no runner counts as online from an earlier run.
   yield* sql`UPDATE hub_runners SET online = 0`;
 
-  /** Ids come from other servers, so they are encoded before they name a file. */
-  const bundlePath = (environmentId: EnvironmentId, threadId: ThreadId) =>
-    path.join(
-      directory,
-      "bundles",
-      Buffer.from(environmentId).toString("base64url"),
-      `${Buffer.from(threadId).toString("base64url")}.bundle`,
-    );
+  const bundles = path.join(directory, "bundles");
+  yield* fileSystem.makeDirectory(bundles, { recursive: true, mode: 0o700 });
+  /** One file for each copy, so a stopped save never changes the file a session names. */
+  const bundlePath = (bundle: Pick<HubBundle, "packId">) =>
+    path.join(bundles, `${bundle.packId}.bundle`);
 
   const toThread = Effect.fn("HubStore.toThread")(function* (row: ThreadRow) {
     const members = yield* decodeUserIds(row.member_user_ids);
+    const handoff = yield* decodeHandoff(row.handoff_json);
+    const moving = row.move_state === "pending" || row.move_state === "finished";
     return {
       saved: {
         environmentId: EnvironmentId.make(row.environment_id),
@@ -194,13 +227,14 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         savedAt: row.saved_at,
         codeSavedAt: row.code_saved_at,
         codeNote: row.code_note,
+        moveUnfinished: row.move_state === "pending",
         movedTo:
-          row.target_environment_id === null || row.target_thread_id === null
-            ? null
+          !moving || row.target_environment_id === null || row.target_thread_id === null
+            ? handoff
             : {
                 environmentId: EnvironmentId.make(row.target_environment_id),
                 label: row.target_label ?? "",
-                threadId: ThreadId.make(row.target_thread_id),
+                threadId: row.move_state === "pending" ? null : ThreadId.make(row.target_thread_id),
               },
       },
       userIds: [...(row.owner_user_id === null ? [] : [row.owner_user_id]), ...members],
@@ -211,22 +245,58 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
   const threadColumns = sql`
     thread.environment_id, thread.thread_id, title, project_title, owner_user_id, member_user_ids,
     updated_at, saved_at, code_saved_at, code_note, code_version,
-    target_environment_id, target_label, target_thread_id
+    handoff_json, move.state AS move_state, target_environment_id, target_label, target_thread_id
   `;
   const threadSource = sql`
     hub_threads AS thread LEFT JOIN hub_moves AS move
       ON move.environment_id = thread.environment_id AND move.thread_id = thread.thread_id
   `;
 
+  /** The files this session names now, or null. */
+  const savedBundle = Effect.fn("HubStore.savedBundle")(function* (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+  ) {
+    const [row] = yield* sql<{ readonly bundle_json: string | null }>`
+      SELECT bundle_json FROM hub_threads
+      WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
+    `;
+    return row === undefined || row.bundle_json === null
+      ? null
+      : yield* decodeBundle(row.bundle_json);
+  });
+
   const removeThread = Effect.fn("HubStore.removeThread")(function* (
     environmentId: EnvironmentId,
     threadId: ThreadId,
   ) {
+    const bundle = yield* savedBundle(environmentId, threadId);
     yield* sql`
       DELETE FROM hub_threads WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
     `;
-    yield* fileSystem.remove(bundlePath(environmentId, threadId), { force: true });
+    if (bundle !== null) yield* fileSystem.remove(bundlePath(bundle), { force: true });
   }, stored);
+
+  /** Removes the files of copies that stopped before a session named them. */
+  const removeLeftovers = Effect.gen(function* () {
+    const rows = yield* sql<{ readonly bundle_json: string }>`
+      SELECT bundle_json FROM hub_threads WHERE bundle_json IS NOT NULL
+    `;
+    const named = new Set(
+      (yield* Effect.forEach(rows, (row) => decodeBundle(row.bundle_json))).map(bundlePath),
+    );
+    const oldest = DateTime.toEpochMillis(
+      DateTime.subtractDuration(yield* DateTime.now, LEFTOVER_AGE),
+    );
+    for (const name of yield* fileSystem.readDirectory(bundles)) {
+      const file = path.join(bundles, name);
+      if (named.has(file)) continue;
+      const modified = Option.getOrNull((yield* fileSystem.stat(file)).mtime);
+      if (modified !== null && modified.getTime() < oldest) {
+        yield* fileSystem.remove(file, { force: true });
+      }
+    }
+  });
 
   return {
     directory,
@@ -307,11 +377,56 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         ON CONFLICT (name) DO UPDATE SET value = excluded.value
       `.pipe(Effect.asVoid, stored),
 
-    setCursor: (environmentId: EnvironmentId, cursor: number) =>
-      sql`UPDATE hub_runners SET cursor = ${cursor} WHERE environment_id = ${environmentId}`.pipe(
-        Effect.asVoid,
-        stored,
-      ),
+    /** Queues the changed sessions and moves the position on, both or neither. */
+    enqueue: Effect.fn("HubStore.enqueue")(
+      function* (environmentId: EnvironmentId, threadIds: ReadonlyArray<ThreadId>, cursor: number) {
+        const dueAt = yield* now;
+        for (const threadId of threadIds) {
+          yield* sql`
+            INSERT INTO hub_queue (environment_id, thread_id, due_at)
+            VALUES (${environmentId}, ${threadId}, ${dueAt})
+            ON CONFLICT (environment_id, thread_id) DO UPDATE SET
+              attempts = 0, due_at = excluded.due_at
+          `;
+        }
+        yield* sql`
+          UPDATE hub_runners SET cursor = ${cursor} WHERE environment_id = ${environmentId}
+        `;
+      },
+      (effect) => sql.withTransaction(effect),
+      stored,
+    ),
+
+    queued: Effect.fn("HubStore.queued")(function* (environmentId: EnvironmentId) {
+      const rows = yield* sql<{ readonly thread_id: string; readonly attempts: number }>`
+        SELECT thread_id, attempts FROM hub_queue
+        WHERE environment_id = ${environmentId} AND due_at <= ${yield* now}
+        ORDER BY attempts, due_at
+      `;
+      return rows.map((row) => ({
+        threadId: ThreadId.make(row.thread_id),
+        attempts: row.attempts,
+      }));
+    }, stored),
+
+    dequeue: (environmentId: EnvironmentId, threadId: ThreadId) =>
+      sql`
+        DELETE FROM hub_queue WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
+      `.pipe(Effect.asVoid, stored),
+
+    /** Tries the session again later, and less often each time. */
+    requeue: Effect.fn("HubStore.requeue")(function* (
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      attempts: number,
+    ) {
+      const minutes = Math.min(2 ** attempts, MAX_RETRY_DELAY_MINUTES);
+      const dueAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes }));
+      yield* sql`
+        UPDATE hub_queue SET attempts = ${attempts + 1}, due_at = ${dueAt}
+        WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
+      `;
+    }, stored),
 
     setToken: (environmentId: EnvironmentId, tokenHash: string) =>
       sql`
@@ -335,9 +450,15 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         stored,
       ),
 
-    threads: sql<ThreadRow>`
-      SELECT ${threadColumns} FROM ${threadSource} ORDER BY updated_at DESC
-    `.pipe(Effect.flatMap(Effect.forEach(toThread)), stored),
+    /** The newest saved sessions a person may see; null is the server's operator, who sees all. */
+    threadsOf: (userId: string | null) =>
+      sql<ThreadRow>`
+        SELECT ${threadColumns} FROM ${threadSource}
+        WHERE ${userId} IS NULL OR owner_user_id = ${userId}
+          OR EXISTS (SELECT 1 FROM json_each(member_user_ids) WHERE value = ${userId})
+        ORDER BY updated_at DESC
+        LIMIT ${LIST_LIMIT}
+      `.pipe(Effect.flatMap(Effect.forEach(toThread)), stored),
 
     thread: (environmentId: EnvironmentId, threadId: ThreadId) =>
       sql<ThreadRow>`
@@ -349,13 +470,6 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         ),
         stored,
       ),
-
-    threadCounts: sql<{ readonly environment_id: string; readonly count: number }>`
-      SELECT environment_id, COUNT(*) AS count FROM hub_threads GROUP BY environment_id
-    `.pipe(
-      Effect.map((rows) => new Map(rows.map((row) => [row.environment_id, row.count]))),
-      stored,
-    ),
 
     content: Effect.fn("HubStore.content")(function* (
       environmentId: EnvironmentId,
@@ -382,17 +496,17 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       yield* sql`
         INSERT INTO hub_threads (
           environment_id, thread_id, title, project_title, owner_user_id, member_user_ids,
-          updated_at, saved_at, export_json
+          updated_at, saved_at, export_json, handoff_json
         ) VALUES (
           ${environmentId}, ${thread.threadId}, ${thread.title}, ${thread.projectTitle},
           ${thread.ownerUserId}, ${yield* encodeUserIds(thread.memberUserIds)}, ${thread.updatedAt},
-          ${yield* now}, ${yield* encodeExport(thread)}
+          ${yield* now}, ${yield* encodeExport(thread)}, ${yield* encodeHandoff(thread.handoff)}
         )
         ON CONFLICT (environment_id, thread_id) DO UPDATE SET
           title = excluded.title, project_title = excluded.project_title,
           owner_user_id = excluded.owner_user_id, member_user_ids = excluded.member_user_ids,
           updated_at = excluded.updated_at, saved_at = excluded.saved_at,
-          export_json = excluded.export_json
+          export_json = excluded.export_json, handoff_json = excluded.handoff_json
       `;
     }, stored),
 
@@ -402,12 +516,16 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       version: string,
       bundle: HubBundle,
     ) {
+      const previous = yield* savedBundle(environmentId, threadId);
       yield* sql`
         UPDATE hub_threads
         SET bundle_json = ${yield* encodeBundle(bundle)}, code_version = ${version},
             code_saved_at = ${yield* now}, code_note = NULL
         WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
       `;
+      if (previous !== null && previous.packId !== bundle.packId) {
+        yield* fileSystem.remove(bundlePath(previous), { force: true });
+      }
     }, stored),
 
     /** Keeps an earlier copy of the files, and says why the newest is missing. */
@@ -434,6 +552,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       for (const row of rows) {
         yield* removeThread(EnvironmentId.make(row.environment_id), ThreadId.make(row.thread_id));
       }
+      yield* removeLeftovers;
       return rows.length;
     }).pipe(stored),
 
@@ -442,71 +561,77 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         SELECT * FROM hub_moves
         WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
       `.pipe(
-        Effect.map(([row]) =>
-          row === undefined
-            ? null
-            : ({
-                handoffId: row.handoff_id,
-                targetEnvironmentId: EnvironmentId.make(row.target_environment_id),
-                targetThreadId:
-                  row.target_thread_id === null ? null : ThreadId.make(row.target_thread_id),
-              } satisfies StoredMove),
-        ),
+        Effect.map(([row]) => (row === undefined ? null : toMove(row))),
         stored,
       ),
 
+    /** Written before the target is asked, and it replaces a refused or given up move. */
     beginMove: Effect.fn("HubStore.beginMove")(function* (
       environmentId: EnvironmentId,
-      threadId: ThreadId,
-      move: {
-        readonly handoffId: string;
-        readonly targetEnvironmentId: EnvironmentId;
-        readonly targetLabel: string;
-      },
+      moved: HubMovedThread,
     ) {
       yield* sql`
         INSERT INTO hub_moves (
-          environment_id, thread_id, handoff_id, target_environment_id, target_label, moved_at
+          environment_id, thread_id, handoff_id, target_environment_id, target_label,
+          target_thread_id, state, moved_at
         ) VALUES (
-          ${environmentId}, ${threadId}, ${move.handoffId}, ${move.targetEnvironmentId},
-          ${move.targetLabel}, ${yield* now}
+          ${environmentId}, ${moved.threadId}, ${moved.handoffId}, ${moved.targetEnvironmentId},
+          ${moved.targetLabel}, ${moved.targetThreadId}, 'pending', ${yield* now}
         )
-        ON CONFLICT (environment_id, thread_id) DO NOTHING
+        ON CONFLICT (environment_id, thread_id) DO UPDATE SET
+          handoff_id = excluded.handoff_id, target_environment_id = excluded.target_environment_id,
+          target_label = excluded.target_label, target_thread_id = excluded.target_thread_id,
+          state = excluded.state, moved_at = excluded.moved_at, confirmed = 0
       `;
     }, stored),
 
-    finishMove: (environmentId: EnvironmentId, threadId: ThreadId, targetThreadId: ThreadId) =>
+    finishMove: (environmentId: EnvironmentId, handoffId: string, targetThreadId: ThreadId) =>
       sql`
-        UPDATE hub_moves SET target_thread_id = ${targetThreadId}, confirmed = 0
-        WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
+        UPDATE hub_moves
+        SET state = 'finished', confirmed = confirmed AND target_thread_id = ${targetThreadId},
+            target_thread_id = ${targetThreadId}
+        WHERE environment_id = ${environmentId} AND handoff_id = ${handoffId}
       `.pipe(Effect.asVoid, stored),
 
-    cancelMove: (environmentId: EnvironmentId, threadId: ThreadId) =>
+    /** The target refused: the source, which may have been told of the move, gets it back. */
+    returnMove: (environmentId: EnvironmentId, handoffId: string) =>
       sql`
-        DELETE FROM hub_moves
-        WHERE environment_id = ${environmentId} AND thread_id = ${threadId}
-          AND target_thread_id IS NULL
+        UPDATE hub_moves SET state = 'returned', confirmed = 0
+        WHERE environment_id = ${environmentId} AND handoff_id = ${handoffId}
       `.pipe(Effect.asVoid, stored),
 
-    /** The finished moves away from a runner; `unconfirmed` lists those it did not mark yet. */
+    pendingMoves: sql<MoveRow>`SELECT * FROM hub_moves WHERE state = 'pending'`.pipe(
+      Effect.map((rows) => rows.map(toMove)),
+      stored,
+    ),
+
+    /** The moves away from a runner; `unconfirmed` lists those it was not told of yet. */
     movedFrom: (environmentId: EnvironmentId, which: "all" | "unconfirmed") =>
       sql<MoveRow>`
         SELECT * FROM hub_moves
         WHERE environment_id = ${environmentId} AND confirmed <= ${which === "all" ? 1 : 0}
       `.pipe(
-        Effect.map((rows) => rows.filter(isFinished).map(toMoved)),
+        Effect.map((rows) => rows.map(toMoved)),
         stored,
       ),
 
+    /** The runner knows: only what it was told counts, since a move can change meanwhile. */
     confirmMoves: Effect.fn("HubStore.confirmMoves")(function* (
       environmentId: EnvironmentId,
       moved: ReadonlyArray<HubMovedThread>,
     ) {
       for (const move of moved) {
-        yield* sql`
-          UPDATE hub_moves SET confirmed = 1
-          WHERE environment_id = ${environmentId} AND handoff_id = ${move.handoffId}
-        `;
+        yield* move.returned
+          ? sql`
+              DELETE FROM hub_moves
+              WHERE environment_id = ${environmentId} AND handoff_id = ${move.handoffId}
+                AND state = 'returned'
+            `
+          : sql`
+              UPDATE hub_moves SET confirmed = 1
+              WHERE environment_id = ${environmentId} AND handoff_id = ${move.handoffId}
+                AND state <> 'returned' AND target_thread_id = ${move.targetThreadId}
+            `;
       }
     }, stored),
   };

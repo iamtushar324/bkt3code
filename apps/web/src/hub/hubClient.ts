@@ -4,6 +4,7 @@ import {
   HubMoveResult,
   HubOverview,
   HubPairResult,
+  HubSavedThreads,
   HubTranscript,
   type EnvironmentId,
   type HubMoveInput,
@@ -26,9 +27,12 @@ export class HubRequestError extends Schema.TaggedError<HubRequestError>()("HubR
   status: Schema.Number,
 }) {}
 
+export const isHubRequestError = Schema.is(HubRequestError);
+
 const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String }));
 
 const decodeOverview = Schema.decodeUnknownEffect(Schema.toCodecJson(HubOverview));
+const decodeThreads = Schema.decodeUnknownEffect(Schema.toCodecJson(HubSavedThreads));
 const decodeTranscript = Schema.decodeUnknownEffect(Schema.toCodecJson(HubTranscript));
 const decodeMove = Schema.decodeUnknownEffect(Schema.toCodecJson(HubMoveResult));
 const decodePair = Schema.decodeUnknownEffect(Schema.toCodecJson(HubPairResult));
@@ -59,6 +63,16 @@ const post = (path: string, body: unknown) =>
   HttpClientRequest.post(url(path)).pipe(HttpClientRequest.bodyJsonUnsafe(body));
 
 export const readHubOverview = () => call(HttpClientRequest.get(url("overview")), decodeOverview);
+
+/** The saved sessions, read only while something shows them, again with each answer of the hub. */
+export const hubThreadsAtom = Atom.make((get) =>
+  get(hubOverviewAtom) === null
+    ? Effect.succeed([])
+    : Effect.tryPromise({
+        try: () => call(HttpClientRequest.get(url("threads")), decodeThreads),
+        catch: (cause) => cause,
+      }).pipe(Effect.map((answer) => answer.threads)),
+);
 
 export const readHubTranscript = (environmentId: EnvironmentId, threadId: ThreadId) =>
   call(
