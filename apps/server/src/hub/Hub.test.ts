@@ -8,6 +8,7 @@ import {
   type HubMovedThread,
   type HubRunnerStatus,
   type HubThreadExport,
+  PeerLinkError,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -17,11 +18,14 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as HandoffGit from "../peer/handoff/HandoffGit.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makeHub } from "./Hub.ts";
@@ -30,6 +34,7 @@ import type { HubRunner } from "./HubRunner.ts";
 import * as HubStore from "./HubStore.ts";
 import { copyRunner, hashToken } from "./HubSync.ts";
 import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
+import { makeRemoteRunner } from "./RemoteRunner.ts";
 import { packAdopt, unpackAdopt } from "./runnerWire.ts";
 import { applyFiles, packFiles } from "./sessionFiles.ts";
 
@@ -533,6 +538,39 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
     assert.deepStrictEqual(sent, ["thread.handoff.update", "thread.stop", "run.interrupt"]);
     yield* markMovedThreads(orchestrator, [{ ...moved, returned: true }]);
     assert.isNull(handoff);
+  }),
+);
+
+it.effect("takes only silence, not a wrong answer, for a runner that is down", () =>
+  Effect.gen(function* () {
+    const reasonAt = (answer: number | null) =>
+      makeRemoteRunner.pipe(
+        Effect.flatMap((remote) => Effect.flip(remote(runnerId).status)),
+        Effect.map((error) => error.reason),
+        // A link reports each of these the same way.
+        Effect.provideService(PeerLinks.PeerLinks, {
+          get: () => Effect.succeedSome({ urls: ["https://runner.test"] }),
+          resolve: () =>
+            Effect.fail(new PeerLinkError({ reason: "unreachable", message: "No answer." })),
+        } as never),
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            answer === null
+              ? Effect.never
+              : Effect.succeed(
+                  HttpClientResponse.fromWeb(request, new Response(null, { status: answer })),
+                ),
+          ),
+        ),
+        Effect.provide(NodeServices.layer),
+      );
+    assert.strictEqual(yield* reasonAt(401), "failed");
+    assert.strictEqual(yield* reasonAt(200), "failed");
+    assert.strictEqual(yield* reasonAt(502), "unreachable");
+    const silent = yield* Effect.forkChild(reasonAt(null));
+    yield* TestClock.adjust("5 seconds");
+    assert.strictEqual(yield* Fiber.join(silent), "unreachable");
   }),
 );
 
