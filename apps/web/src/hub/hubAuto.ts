@@ -20,19 +20,10 @@ export const useOnHub = () => useAtomValue(isHubAtom);
 
 /**
  * On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides.
- * Until the server said which, Auto needs both, so it never ignores that it was turned off.
+ * It stays off until the server said which: the hub also knows which runners Auto may use.
  */
 export const isAutoEnabled = (settings: AutoSettings, onHub: boolean | null) =>
-  (onHub === false || settings.hubAutoEnabled) && (onHub === true || settings.loadBalancingEnabled);
-
-/** What the switch saves, so that it still holds when the server says what it is. */
-export const autoSettingsFor = (
-  enabled: boolean,
-  onHub: boolean | null,
-): Partial<AutoSettings> => ({
-  ...(onHub === false ? {} : { hubAutoEnabled: enabled }),
-  ...(onHub === true ? {} : { loadBalancingEnabled: enabled }),
-});
+  onHub !== null && (onHub ? settings.hubAutoEnabled : settings.loadBalancingEnabled);
 
 /** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
 export const hubWeights = (

@@ -56,7 +56,11 @@ export const makeRemoteRunner = Effect.gen(function* () {
 
   const linkedUrls = Effect.fn("RemoteRunner.linkedUrls")(function* (environmentId: EnvironmentId) {
     const link = Option.flatten(yield* links.get(environmentId).pipe(Effect.option));
-    if (Option.isNone(link) || link.value.urls.length === 0) {
+    if (
+      Option.isNone(link) ||
+      link.value.urls.length === 0 ||
+      DateTime.isLessThanOrEqualTo(link.value.expiresAt, yield* DateTime.now)
+    ) {
       return yield* new HubError({
         reason: "forbidden",
         message: "The runner is no longer linked.",
@@ -87,7 +91,7 @@ export const makeRemoteRunner = Effect.gen(function* () {
   });
 
   return (environmentId: EnvironmentId): RemoteRunner => {
-    const ask = Effect.fn("RemoteRunner.ask")(function* (
+    const call = Effect.fn("RemoteRunner.call")(function* (
       request: (url: string) => HttpClientRequest.HttpClientRequest,
       timeout: Duration.Duration,
     ) {
@@ -148,15 +152,6 @@ export const makeRemoteRunner = Effect.gen(function* () {
         : (REASONS[response.status] ?? "failed");
       return yield* new HubError({ reason, message });
     });
-    const call = (...input: Parameters<typeof ask>) =>
-      ask(...input).pipe(
-        Effect.catch((error) =>
-          // Without its link the hub can no longer stop the runner, so silence is not enough then.
-          error.reason === "unreachable"
-            ? linkedUrls(environmentId).pipe(Effect.andThen(Effect.fail(error)))
-            : Effect.fail(error),
-        ),
-      );
 
     const read = <S extends Schema.Top>(schema: S) => {
       const decode = Schema.decodeUnknownEffect(Schema.toCodecJson(schema));
@@ -181,7 +176,14 @@ export const makeRemoteRunner = Effect.gen(function* () {
       ).pipe(Effect.asVoid);
 
     return {
-      status: get("status", HubRunnerStatus),
+      status: get("status", HubRunnerStatus).pipe(
+        // Without its link the hub can no longer stop the runner, so silence is not enough then.
+        // Only here: an `adopt` without an answer must stay open, also when the link is gone.
+        Effect.catchIf(
+          (error) => error.reason === "unreachable",
+          (error) => linkedUrls(environmentId).pipe(Effect.andThen(Effect.fail(error))),
+        ),
+      ),
       changes: (after) => get(`changes?after=${after}`, HubChanges),
       exportThread: (threadId) =>
         get(`thread?thread=${encodeURIComponent(threadId)}`, Schema.NullOr(HubThreadExport)),

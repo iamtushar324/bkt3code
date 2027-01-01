@@ -16,6 +16,7 @@ import {
   UserId,
 } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -597,18 +598,40 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
 
 it.effect("takes only silence, not a wrong answer, for a runner that is down", () =>
   Effect.gen(function* () {
-    const reasonAt = (answer: number | null, staysLinked = true, resolves = false) => {
+    const reasonAt = (
+      answer: number | null,
+      {
+        linkAfter = "kept",
+        resolves = false,
+        of = "status",
+      }: {
+        readonly linkAfter?: "kept" | "removed" | "expired";
+        readonly resolves?: boolean;
+        readonly of?: "status" | "adopt";
+      } = {},
+    ) => {
       let isAsked = false;
+      const adopted = { sourceEnvironmentId: hubId, handoffId: "handoff-1", thread, bundle: null };
       return makeRemoteRunner.pipe(
-        Effect.flatMap((remote) => Effect.flip(remote(runnerId).status)),
+        Effect.flatMap((remote) => {
+          const runner = remote(runnerId);
+          return of === "adopt"
+            ? Effect.flip(runner.adopt(adopted, null))
+            : Effect.flip(runner.status);
+        }),
         Effect.map((error) => error.reason),
         // A link reports each of these the same way.
         Effect.provideService(PeerLinks.PeerLinks, {
           get: () =>
             Effect.sync(() =>
-              staysLinked || !isAsked
-                ? Option.some({ urls: ["https://runner.test"] })
-                : Option.none(),
+              isAsked && linkAfter === "removed"
+                ? Option.none()
+                : Option.some({
+                    urls: ["https://runner.test"],
+                    expiresAt: DateTime.makeUnsafe(
+                      isAsked && linkAfter === "expired" ? 0 : 1_000_000,
+                    ),
+                  }),
             ),
           resolve: () =>
             resolves
@@ -636,10 +659,17 @@ it.effect("takes only silence, not a wrong answer, for a runner that is down", (
     assert.strictEqual(yield* reasonAt(401), "failed");
     assert.strictEqual(yield* reasonAt(200), "failed");
     assert.strictEqual(yield* reasonAt(502), "unreachable");
-    // Unlinked while it was asked.
-    assert.strictEqual(yield* reasonAt(502, false), "forbidden");
-    assert.strictEqual(yield* reasonAt(503, true, true), "unreachable");
-    assert.strictEqual(yield* reasonAt(503, false, true), "forbidden");
+    assert.strictEqual(yield* reasonAt(503, { resolves: true }), "unreachable");
+    // The link ended while the runner was asked.
+    assert.strictEqual(yield* reasonAt(502, { linkAfter: "removed" }), "forbidden");
+    for (const linkAfter of ["removed", "expired"] as const) {
+      assert.strictEqual(yield* reasonAt(503, { linkAfter, resolves: true }), "forbidden");
+      // The target can have the session already, so a move must not take this as a refusal.
+      assert.strictEqual(
+        yield* reasonAt(503, { linkAfter, resolves: true, of: "adopt" }),
+        "unreachable",
+      );
+    }
     const silent = yield* Effect.forkChild(reasonAt(null));
     yield* TestClock.adjust("5 seconds");
     assert.strictEqual(yield* Fiber.join(silent), "unreachable");

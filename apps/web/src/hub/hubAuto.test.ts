@@ -3,7 +3,7 @@ import { EnvironmentId, type HubOverview, type HubRunner } from "@t3tools/contra
 import { expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { allowAttachedAutoChoice, autoSettingsFor, hubWeights, isAutoEnabled } from "./hubAuto";
+import { allowAttachedAutoChoice, hubWeights, isAutoEnabled } from "./hubAuto";
 import { hubOverviewAtom } from "./hubClient";
 
 const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
@@ -56,20 +56,12 @@ it("does not send a draft with files to a runner that was switched off", async (
   }
 });
 
-it("keeps Auto off for a person who turned it off, also before the server says it is a hub", () => {
-  const offOnHub = { hubAutoEnabled: false, loadBalancingEnabled: true };
-  const neverChosen = { hubAutoEnabled: true, loadBalancingEnabled: false };
-  expect([null, true, false].map((onHub) => isAutoEnabled(offOnHub, onHub))).toEqual([
-    false,
-    false,
-    true,
-  ]);
-  expect([null, true, false].map((onHub) => isAutoEnabled(neverChosen, onHub))).toEqual([
-    false,
-    true,
-    false,
-  ]);
-  const switchedEarly = { ...neverChosen, ...autoSettingsFor(false, null) };
-  expect(isAutoEnabled(switchedEarly, true)).toBe(false);
-  expect(autoSettingsFor(true, false)).toEqual({ loadBalancingEnabled: true });
+it("waits for the server before it uses Auto, then reads the switch of that kind of server", () => {
+  const readings = (hubAutoEnabled: boolean, loadBalancingEnabled: boolean) =>
+    [null, true, false].map((onHub) =>
+      isAutoEnabled({ hubAutoEnabled, loadBalancingEnabled }, onHub),
+    );
+  expect(readings(true, true)).toEqual([false, true, true]);
+  expect(readings(true, false)).toEqual([false, true, false]);
+  expect(readings(false, true)).toEqual([false, false, true]);
 });
