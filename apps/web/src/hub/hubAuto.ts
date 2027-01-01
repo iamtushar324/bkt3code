@@ -10,13 +10,47 @@ import type {
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
+import type { DraftSessionState } from "../composerDraftStore";
+import { isHostedStaticApp } from "../hostedPairing";
+import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
 
+/** An app without a server of its own is never on a hub, and nothing asks for it. */
+const onHubFrom = (answer: boolean | null) =>
+  isHostedStaticApp() || isLocalEnvironmentDisabled() ? false : answer;
+
 /** Whether this app is served by a hub; null until the server said so. */
-export const useOnHub = () => useAtomValue(isHubAtom);
+export const useOnHub = () => onHubFrom(useAtomValue(isHubAtom));
+
+const HUB_ANSWER_MS = 5_000;
+
+/**
+ * A restored draft keeps the machine Auto chose before, which the hub can have switched off
+ * since. Its send waits for the hub's first answer. Null when there is nothing to wait for.
+ * Without an answer in time it goes on: the hub is down then, and the machine may still work.
+ */
+export const waitForHubBeforeSend = (
+  draft: Pick<DraftSessionState, "environmentSelection" | "loadBalancedEnvironmentId"> | null,
+): Promise<true> | null => {
+  if (draft?.loadBalancedEnvironmentId == null || draft.environmentSelection === "manual")
+    return null;
+  if (onHubFrom(appAtomRegistry.get(isHubAtom)) !== null) return null;
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      stop();
+      // After the render that this answer causes, so the send reads the new routing.
+      setTimeout(() => resolve(true), 0);
+    };
+    const timer = setTimeout(finish, HUB_ANSWER_MS);
+    const stop = appAtomRegistry.subscribe(isHubAtom, (answer) => {
+      if (answer !== null) finish();
+    });
+  });
+};
 
 /**
  * On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides.

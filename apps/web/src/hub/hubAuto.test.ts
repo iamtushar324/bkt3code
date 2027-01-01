@@ -3,8 +3,13 @@ import { EnvironmentId, type HubOverview, type HubRunner } from "@t3tools/contra
 import { expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { allowAttachedAutoChoice, hubWeights, isAutoEnabled } from "./hubAuto";
-import { hubOverviewAtom } from "./hubClient";
+import {
+  allowAttachedAutoChoice,
+  hubWeights,
+  isAutoEnabled,
+  waitForHubBeforeSend,
+} from "./hubAuto";
+import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
   environmentId: EnvironmentId.make(id),
@@ -64,4 +69,21 @@ it("waits for the server before it uses Auto, then reads the switch of that kind
   expect(readings(true, true)).toEqual([false, true, true]);
   expect(readings(true, false)).toEqual([false, true, false]);
   expect(readings(false, true)).toEqual([false, false, true]);
+});
+
+it("holds the send of a restored Auto draft until the server said whether it is a hub", async () => {
+  const restored = {
+    environmentSelection: "auto",
+    loadBalancedEnvironmentId: EnvironmentId.make("off"),
+  } as const;
+  expect(waitForHubBeforeSend({ ...restored, environmentSelection: "manual" })).toBeNull();
+  const held = waitForHubBeforeSend(restored);
+  expect(held).not.toBeNull();
+  appAtomRegistry.set(isHubAtom, true);
+  try {
+    await expect(held).resolves.toBe(true);
+    expect(waitForHubBeforeSend(restored)).toBeNull();
+  } finally {
+    appAtomRegistry.set(isHubAtom, null);
+  }
 });

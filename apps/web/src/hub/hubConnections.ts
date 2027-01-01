@@ -18,8 +18,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 
-import { isHostedStaticApp } from "../hostedPairing";
-import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readTeamClerkToken } from "../state/teamIdentityToken";
 import {
@@ -300,13 +298,7 @@ export const withHubRunners = <E, R>(
   platform.pipe(
     Effect.map((own) => {
       // Without the primary there is no hub to ask, and its answer would not be its own.
-      if (own.length === 0) {
-        // An app that never has one is no hub; a primary that is only not ready can be one.
-        if (isHostedStaticApp() || isLocalEnvironmentDisabled()) {
-          appAtomRegistry.set(isHubAtom, false);
-        }
-        return own;
-      }
+      if (own.length === 0) return own;
       if (Date.now() > nextRefreshAt && document.visibilityState === "visible") {
         void refreshHub();
       }
