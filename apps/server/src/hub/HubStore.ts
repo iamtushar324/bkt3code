@@ -34,9 +34,9 @@ const decodeStatus = Schema.decodeUnknownEffect(StatusJson);
 const encodeStatus = Schema.encodeEffect(StatusJson);
 const decodeBundle = Schema.decodeUnknownEffect(BundleJson);
 const encodeBundle = Schema.encodeEffect(BundleJson);
-const decodeUserIds = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Array(Schema.String)),
-);
+const UserIdsJson = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeUserIds = Schema.decodeUnknownEffect(UserIdsJson);
+const encodeUserIds = Schema.encodeEffect(UserIdsJson);
 
 interface RunnerRow {
   readonly environment_id: string;
@@ -385,7 +385,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
           updated_at, saved_at, export_json
         ) VALUES (
           ${environmentId}, ${thread.threadId}, ${thread.title}, ${thread.projectTitle},
-          ${thread.ownerUserId}, ${JSON.stringify(thread.memberUserIds)}, ${thread.updatedAt},
+          ${thread.ownerUserId}, ${yield* encodeUserIds(thread.memberUserIds)}, ${thread.updatedAt},
           ${yield* now}, ${yield* encodeExport(thread)}
         )
         ON CONFLICT (environment_id, thread_id) DO UPDATE SET

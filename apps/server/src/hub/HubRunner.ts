@@ -398,6 +398,27 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const repositoryKeysOf: HubRunner["Service"]["repositoryKeysOf"] = Effect.fn(
+    "HubRunner.repositoryKeysOf",
+  )(function* (userId) {
+    const all = yield* listProjects;
+    return [
+      ...new Set(
+        all.flatMap((project) => {
+          const key = isOwnerOrMember(project, userId) ? repositoryKeyOf(project) : null;
+          return key === null ? [] : [key];
+        }),
+      ),
+    ];
+  });
+
+  const fence: HubRunner["Service"]["fence"] = Effect.fn("HubRunner.fence")(
+    function* (moved) {
+      yield* markMovedThreads(orchestrator, moved, { interrupt: true });
+    },
+    Effect.mapError(hubFailure("A moved session could not be stopped.")),
+  );
+
   return HubRunner.of({
     status,
     changes,
@@ -405,21 +426,8 @@ const make = Effect.gen(function* () {
     bundle,
     adopt,
     grant,
-    repositoryKeysOf: (userId) =>
-      listProjects.pipe(
-        Effect.map((all) => [
-          ...new Set(
-            all.flatMap((project) => {
-              const key = isOwnerOrMember(project, userId) ? repositoryKeyOf(project) : null;
-              return key === null ? [] : [key];
-            }),
-          ),
-        ]),
-      ),
-    fence: (moved) =>
-      markMovedThreads(orchestrator, moved, { interrupt: true }).pipe(
-        Effect.mapError(hubFailure("A moved session could not be stopped.")),
-      ),
+    repositoryKeysOf,
+    fence,
   });
 });
 
