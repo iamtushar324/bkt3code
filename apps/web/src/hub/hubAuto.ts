@@ -90,14 +90,18 @@ export const useHubWeights = (
 ) => hubWeights(useAtomValue(hubOverviewAtom), environmentIds, weights);
 
 /**
- * Files tie a draft to the machine Auto chose before, so nothing is compared when it is sent.
- * Says why that machine, or answers false when it takes no new sessions any more. Null when
- * the hub does not know the machine.
+ * A draft can keep the machine Auto chose before, so nothing is compared when it is sent.
+ * Answers false when that machine takes no new sessions any more. Says why it stays there when
+ * files tie it. Null when there is nothing to say, or when the hub does not know the machine.
  */
-export const allowAttachedAutoChoice = (environmentId: EnvironmentId): Promise<boolean> | null => {
+export const allowAttachedAutoChoice = (
+  environmentId: EnvironmentId,
+  hasFiles: boolean,
+): Promise<boolean> | null => {
   const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
   const chosen = runners.find((runner) => runner.environmentId === environmentId);
-  return chosen === undefined ? null : checkAttachedChoice(chosen);
+  if (chosen === undefined || (chosen.takesSessions && !hasFiles)) return null;
+  return checkAttachedChoice(chosen);
 };
 
 const checkAttachedChoice = async (chosen: HubOverview["runners"][number]): Promise<boolean> => {

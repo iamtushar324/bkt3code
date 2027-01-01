@@ -243,10 +243,13 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       automaticEnvironment &&
       originalDraft.loadBalancedEnvironmentId != null &&
       !composerHasAttachments;
-    // T3-CUSTOM(expbkt3): BEGIN - a draft with files keeps its machine and skips the balancing.
+    // T3-CUSTOM(expbkt3): BEGIN - a draft that keeps the machine Auto chose skips the balancing:
+    // it has files, or no other machine is connected yet.
     const attachedChoice =
-      automaticEnvironment && originalDraft.loadBalancedEnvironmentId != null && !shouldBalance
-        ? allowAttachedAutoChoice(originalDraft.environmentId)
+      originalDraft.loadBalancedEnvironmentId != null &&
+      originalDraft.environmentSelection !== "manual" &&
+      !shouldBalance
+        ? allowAttachedAutoChoice(originalDraft.environmentId, automaticEnvironment)
         : null;
     // T3-CUSTOM(expbkt3): END
     if (

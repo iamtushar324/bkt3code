@@ -53,9 +53,12 @@ it("does not send a draft with files to a runner that was switched off", async (
     runners: [runner("off", { takesSessions: false }), runner("on", {})],
   });
   try {
-    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"))).toBe(false);
-    expect(await allowAttachedAutoChoice(EnvironmentId.make("on"))).toBe(true);
-    expect(allowAttachedAutoChoice(EnvironmentId.make("not-in-the-hub"))).toBeNull();
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"), true)).toBe(false);
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("on"), true)).toBe(true);
+    expect(allowAttachedAutoChoice(EnvironmentId.make("not-in-the-hub"), true)).toBeNull();
+    // No other machine is connected yet, so the draft stays without files too.
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"), false)).toBe(false);
+    expect(allowAttachedAutoChoice(EnvironmentId.make("on"), false)).toBeNull();
   } finally {
     appAtomRegistry.set(hubOverviewAtom, null);
   }
