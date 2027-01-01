@@ -190,6 +190,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
       state TEXT NOT NULL,
       moved_at TEXT NOT NULL,
       confirmed INTEGER NOT NULL DEFAULT 0,
+      token_hash TEXT,
       PRIMARY KEY (environment_id, thread_id)
     )
   `;
@@ -349,12 +350,18 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         ON CONFLICT (environment_id) DO UPDATE SET label = excluded.label
       `.pipe(Effect.asVoid, stored),
 
-    /** Forgets a runner that is no longer linked; its saved sessions stay readable. */
-    removeRunner: (environmentId: EnvironmentId) =>
-      sql`DELETE FROM hub_runners WHERE environment_id = ${environmentId}`.pipe(
-        Effect.asVoid,
-        stored,
-      ),
+    /**
+     * Forgets a runner that is no longer linked; its saved sessions stay readable. Its moves
+     * keep the token it asks with at a start, so it still learns what it must not continue.
+     */
+    removeRunner: Effect.fn("HubStore.removeRunner")(function* (environmentId: EnvironmentId) {
+      yield* sql`
+        UPDATE hub_moves SET token_hash = COALESCE(
+          (SELECT token_hash FROM hub_runners WHERE environment_id = ${environmentId}), token_hash)
+        WHERE environment_id = ${environmentId}
+      `;
+      yield* sql`DELETE FROM hub_runners WHERE environment_id = ${environmentId}`;
+    }, stored),
 
     runnerAnswered: Effect.fn("HubStore.runnerAnswered")(function* (
       environmentId: EnvironmentId,
@@ -459,6 +466,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
     runnerOfToken: (tokenHash: string) =>
       sql<{ readonly environment_id: string }>`
         SELECT environment_id FROM hub_runners WHERE token_hash = ${tokenHash}
+        UNION SELECT environment_id FROM hub_moves WHERE token_hash = ${tokenHash}
       `.pipe(
         Effect.map((rows) =>
           rows[0] === undefined ? null : EnvironmentId.make(rows[0].environment_id),
@@ -589,7 +597,8 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
 
     /**
      * Written before the last look at the source, and it replaces a refused move. False when
-     * the saved copy is gone: a hold without it could never end.
+     * the saved copy is gone, as a hold without it could never end, or the runner is, as
+     * nothing could tell it of the move.
      */
     beginMove: Effect.fn("HubStore.beginMove")(function* (
       environmentId: EnvironmentId,
@@ -604,6 +613,7 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
           ${moved.targetLabel}, ${moved.targetThreadId}, 'checking', ${yield* now}
         FROM hub_threads
         WHERE environment_id = ${environmentId} AND thread_id = ${moved.threadId}
+          AND environment_id IN (SELECT environment_id FROM hub_runners)
         ON CONFLICT (environment_id, thread_id) DO UPDATE SET
           handoff_id = excluded.handoff_id, target_environment_id = excluded.target_environment_id,
           target_label = excluded.target_label, target_thread_id = excluded.target_thread_id,

@@ -21,6 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
@@ -177,6 +178,9 @@ it.effect("continues a stopped runner's session once, for the people it belongs 
       [[threadId, moved.threadId]],
     );
     assert.strictEqual((yield* Effect.flip(hub.movedFor("guess"))).reason, "forbidden");
+    // Without its link the runner can still ask at a start.
+    yield* store.removeRunner(runnerId);
+    assert.deepStrictEqual(yield* hub.movedFor("runner-token"), told);
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
 
@@ -534,7 +538,7 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
       returned: false,
     };
     const sent: Array<string> = [];
-    let handoff: unknown;
+    const handoffs = new Map<string, unknown>();
     const child = ThreadId.make("thread-child");
     const runsOf = new Map<string, ReadonlyArray<unknown>>([
       [threadId, [{ id: "run-1", status: "waiting" }]],
@@ -543,7 +547,8 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
     // The agent below waits for its usage limit to end, and would then go on.
     let isRetryArmed = true;
     const orchestrator = {
-      getThreadShell: () => Effect.succeed({ id: threadId, deletedAt: null, handoff } as never),
+      getThreadShell: (id: string) =>
+        Effect.succeed({ id, deletedAt: null, handoff: handoffs.get(id) } as never),
       getThreadRecords: (id: string) =>
         Effect.sync(
           () =>
@@ -555,9 +560,14 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
             }) as never,
         ),
       listAppOwnedChildThreadIds: (id: string) => Effect.succeed(id === threadId ? [child] : []),
-      dispatch: (command: { readonly type: string; readonly handoff?: unknown }) => {
+      dispatch: (command: {
+        readonly type: string;
+        readonly threadId?: string;
+        readonly handoff?: unknown;
+      }) => {
         sent.push(command.type);
-        if (command.type === "thread.handoff.update") handoff = command.handoff;
+        if (command.type === "thread.handoff.update")
+          handoffs.set(command.threadId ?? "", command.handoff);
         // A stop ends the agents below the session, but not a turn that waits.
         else if (command.type === "thread.stop") isRetryArmed = false;
         else runsOf.set(threadId, []);
@@ -566,40 +576,54 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
     };
     yield* markMovedThreads(orchestrator, [moved]);
     yield* markMovedThreads(orchestrator, [moved]);
+    // Marked before anything resumes at a start, the agent with the retry too.
+    assert.deepStrictEqual([...handoffs.keys()], [threadId, child]);
     const stopping = yield* Effect.forkChild(stopMovedThread(orchestrator, moved));
     yield* TestClock.adjust("1 second");
     yield* Fiber.join(stopping);
-    assert.deepStrictEqual(sent, ["thread.handoff.update", "thread.stop", "run.interrupt"]);
+    assert.deepStrictEqual(sent, [
+      "thread.handoff.update",
+      "thread.handoff.update",
+      "thread.stop",
+      "run.interrupt",
+    ]);
     yield* markMovedThreads(orchestrator, [{ ...moved, returned: true }]);
-    assert.isNull(handoff);
+    assert.deepStrictEqual([...handoffs.values()], [null, null]);
   }),
 );
 
 it.effect("takes only silence, not a wrong answer, for a runner that is down", () =>
   Effect.gen(function* () {
-    const reasonAt = (answer: number | null, isLinked = true) =>
-      makeRemoteRunner.pipe(
+    const reasonAt = (answer: number | null, staysLinked = true) => {
+      let isAsked = false;
+      return makeRemoteRunner.pipe(
         Effect.flatMap((remote) => Effect.flip(remote(runnerId).status)),
         Effect.map((error) => error.reason),
         // A link reports each of these the same way.
         Effect.provideService(PeerLinks.PeerLinks, {
           get: () =>
-            isLinked ? Effect.succeedSome({ urls: ["https://runner.test"] }) : Effect.succeedNone,
+            Effect.sync(() =>
+              staysLinked || !isAsked
+                ? Option.some({ urls: ["https://runner.test"] })
+                : Option.none(),
+            ),
           resolve: () =>
             Effect.fail(new PeerLinkError({ reason: "unreachable", message: "No answer." })),
         } as never),
         Effect.provideService(
           HttpClient.HttpClient,
-          HttpClient.make((request) =>
-            answer === null
+          HttpClient.make((request) => {
+            isAsked = true;
+            return answer === null
               ? Effect.never
               : Effect.succeed(
                   HttpClientResponse.fromWeb(request, new Response(null, { status: answer })),
-                ),
-          ),
+                );
+          }),
         ),
         Effect.provide(NodeServices.layer),
       );
+    };
     assert.strictEqual(yield* reasonAt(401), "failed");
     assert.strictEqual(yield* reasonAt(200), "failed");
     assert.strictEqual(yield* reasonAt(502), "unreachable");

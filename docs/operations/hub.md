@@ -63,7 +63,8 @@ Without `T3CODE_HUB_ENABLED=1` the server behaves as it did before.
 The hub gives each person the projects on the runner that they have on the hub. It only adds access. When
 a person loses a project on the hub, remove them from that project on each runner too.
 
-To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link.
+To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link. It still
+asks the hub at each start which of its sessions moved.
 
 ## Move the hub to another server
 

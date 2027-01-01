@@ -52,46 +52,66 @@ export const importedThreadId = Effect.fn("hub.importedThreadId")(function* (sou
   return ThreadId.make(`thread:import:${Hex.encode(hash).slice(0, 32)}`);
 });
 
-/** Marks the sessions as continued elsewhere, which refuses new turns here, or frees them. */
-export const markMovedThreads = Effect.fn("hub.markMovedThreads")(function* (
-  orchestrator: Pick<Orchestrator.OrchestratorV2["Service"], "dispatch" | "getThreadShell">,
-  moved: ReadonlyArray<HubMovedThread>,
-) {
-  for (const move of moved) {
-    const shell = yield* orchestrator.getThreadShell(move.threadId);
-    if (shell === null || shell.deletedAt !== null) continue;
-    const current = shell.handoff ?? null;
-    const isMarked =
-      current?.state === "departed" &&
-      current.handoffId === move.handoffId &&
-      current.threadId === move.targetThreadId;
-    if (move.returned ? current?.handoffId !== move.handoffId : isMarked) continue;
-    yield* orchestrator.dispatch({
-      type: "thread.handoff.update",
-      commandId: CommandId.make(
-        `command:hub-moved:${move.threadId}:${move.handoffId}:${move.returned ? "returned" : move.targetThreadId}`,
-      ),
-      threadId: move.threadId,
-      expected: current?.state ?? null,
-      handoff: move.returned
-        ? null
-        : {
-            state: "departed",
-            handoffId: move.handoffId,
-            environmentId: move.targetEnvironmentId,
-            label: move.targetLabel,
-            threadId: move.targetThreadId,
-          },
-    });
-  }
-});
-
-const STOP_CHECKS = 20;
-
 type Stopper = Pick<
   Orchestrator.OrchestratorV2["Service"],
   "dispatch" | "getThreadRecords" | "getThreadShell" | "listAppOwnedChildThreadIds"
 >;
+
+/** The sessions this one delegated to, at any depth. */
+const childrenOf = Effect.fn("hub.childrenOf")(function* (
+  orchestrator: Pick<Stopper, "listAppOwnedChildThreadIds">,
+  threadId: ThreadId,
+) {
+  const seen = new Set<ThreadId>([threadId]);
+  // A set takes new members while it is walked.
+  for (const parent of seen) {
+    for (const child of yield* orchestrator.listAppOwnedChildThreadIds(parent)) seen.add(child);
+  }
+  seen.delete(threadId);
+  return [...seen];
+});
+
+/**
+ * Marks the sessions as continued elsewhere, which refuses new turns here, or frees them. The
+ * agents below them get the same mark: one could resume by itself before it is stopped.
+ */
+export const markMovedThreads = Effect.fn("hub.markMovedThreads")(function* (
+  orchestrator: Pick<Stopper, "dispatch" | "getThreadShell" | "listAppOwnedChildThreadIds">,
+  moved: ReadonlyArray<HubMovedThread>,
+) {
+  for (const move of moved) {
+    for (const threadId of [move.threadId, ...(yield* childrenOf(orchestrator, move.threadId))]) {
+      const shell = yield* orchestrator.getThreadShell(threadId);
+      if (shell === null || shell.deletedAt !== null) continue;
+      const current = shell.handoff ?? null;
+      const isOwnMove = current?.handoffId === move.handoffId;
+      const isMarked =
+        current?.state === "departed" && isOwnMove && current.threadId === move.targetThreadId;
+      if (move.returned ? !isOwnMove : isMarked) continue;
+      // An agent that moved by itself keeps its own mark.
+      if (threadId !== move.threadId && current?.state === "departed" && !isOwnMove) continue;
+      yield* orchestrator.dispatch({
+        type: "thread.handoff.update",
+        commandId: CommandId.make(
+          `command:hub-moved:${threadId}:${move.handoffId}:${move.returned ? "returned" : move.targetThreadId}`,
+        ),
+        threadId,
+        expected: current?.state ?? null,
+        handoff: move.returned
+          ? null
+          : {
+              state: "departed",
+              handoffId: move.handoffId,
+              environmentId: move.targetEnvironmentId,
+              label: move.targetLabel,
+              threadId: move.targetThreadId,
+            },
+      });
+    }
+  }
+});
+
+const STOP_CHECKS = 20;
 
 /**
  * The turns of a session that did not end, and whether a tool or an agent of it still works,
@@ -119,26 +139,6 @@ const workLeft = Effect.fn("hub.workLeft")(function* (orchestrator: Stopper, thr
   };
 });
 
-/** The sessions this one delegated to, at any depth, and whether one still works. */
-const childrenOf = Effect.fn("hub.childrenOf")(function* (
-  orchestrator: Stopper,
-  threadId: ThreadId,
-) {
-  const seen = new Set<ThreadId>([threadId]);
-  const open = [threadId];
-  let areBusy = false;
-  for (let parent = open.pop(); parent !== undefined; parent = open.pop()) {
-    for (const child of yield* orchestrator.listAppOwnedChildThreadIds(parent)) {
-      if (seen.has(child)) continue;
-      seen.add(child);
-      open.push(child);
-      const { runs, isBusy } = yield* workLeft(orchestrator, child);
-      areBusy ||= isBusy || runs.length > 0;
-    }
-  }
-  return { count: seen.size - 1, areBusy };
-});
-
 /** Stops all work of a marked session and returns only once none is left. */
 export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
   orchestrator: Stopper,
@@ -150,9 +150,14 @@ export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
     // Read after the mark, so a turn that started just before it is seen too.
     const { runs, isBusy } = yield* workLeft(orchestrator, move.threadId);
     const children = yield* childrenOf(orchestrator, move.threadId);
-    const isIdle = runs.length === 0 && !isBusy && !children.areBusy;
+    let isIdle = runs.length === 0 && !isBusy;
+    for (const child of children) {
+      if (!isIdle) break;
+      const below = yield* workLeft(orchestrator, child);
+      isIdle = below.runs.length === 0 && !below.isBusy;
+    }
     // An agent below it can be idle and still have work queued, so those are always stopped.
-    if (isIdle && (check > 0 || children.count === 0)) return;
+    if (isIdle && (check > 0 || children.length === 0)) return;
     if (check === 0) {
       yield* (
         orchestrator

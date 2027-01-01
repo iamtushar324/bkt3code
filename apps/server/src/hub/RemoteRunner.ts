@@ -54,20 +54,24 @@ export const makeRemoteRunner = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const fileSystem = yield* FileSystem.FileSystem;
 
-  /** A link counts any wrong answer as silence. A server that answers is not a stopped one. */
-  const answersOtherwise = Effect.fn("RemoteRunner.answersOtherwise")(function* (
-    environmentId: EnvironmentId,
-  ) {
+  const linkedUrls = Effect.fn("RemoteRunner.linkedUrls")(function* (environmentId: EnvironmentId) {
     const link = Option.flatten(yield* links.get(environmentId).pipe(Effect.option));
     if (Option.isNone(link) || link.value.urls.length === 0) {
-      // Nothing was asked, so this is no silence either.
       return yield* new HubError({
         reason: "forbidden",
         message: "The runner is no longer linked.",
       });
     }
+    return link.value.urls;
+  });
+
+  /** A link counts any wrong answer as silence. A server that answers is not a stopped one. */
+  const answersOtherwise = Effect.fn("RemoteRunner.answersOtherwise")(function* (
+    environmentId: EnvironmentId,
+  ) {
+    const urls = yield* linkedUrls(environmentId);
     const answers = yield* Effect.forEach(
-      link.value.urls,
+      urls,
       (url) =>
         httpClient.execute(HttpClientRequest.get(`${url}/.well-known/t3/environment`)).pipe(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
@@ -79,6 +83,8 @@ export const makeRemoteRunner = Effect.gen(function* () {
         ),
       { concurrency: "unbounded" },
     );
+    // Without its link the hub can no longer stop the runner, so silence is not enough then.
+    yield* linkedUrls(environmentId);
     return answers.includes(true);
   });
 
