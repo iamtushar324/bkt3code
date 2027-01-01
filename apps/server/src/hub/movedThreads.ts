@@ -93,7 +93,10 @@ type Stopper = Pick<
   "dispatch" | "getThreadRecords" | "getThreadShell" | "listAppOwnedChildThreadIds"
 >;
 
-/** The turns of a session that did not end, and whether a tool or an agent of it still works. */
+/**
+ * The turns of a session that did not end, and whether a tool or an agent of it still works,
+ * or a retry waits for a usage limit to end.
+ */
 const workLeft = Effect.fn("hub.workLeft")(function* (orchestrator: Stopper, threadId: ThreadId) {
   const { thread, runs, providerThreads, turnItems } = yield* orchestrator.getThreadRecords(
     threadId,
@@ -110,26 +113,30 @@ const workLeft = Effect.fn("hub.workLeft")(function* (orchestrator: Stopper, thr
     activeProviderThreadId: thread.activeProviderThreadId,
     runs,
   });
-  return { runs: runs.filter(isActiveRun), isBusy: background.length > 0 };
+  return {
+    runs: runs.filter(isActiveRun),
+    isBusy: background.length > 0 || thread.limitRecovery?.autoResume === true,
+  };
 });
 
-/** Whether an agent this session delegated to, at any depth, still works. */
-const childrenWork = Effect.fn("hub.childrenWork")(function* (
+/** The sessions this one delegated to, at any depth, and whether one still works. */
+const childrenOf = Effect.fn("hub.childrenOf")(function* (
   orchestrator: Stopper,
   threadId: ThreadId,
 ) {
   const seen = new Set<ThreadId>([threadId]);
   const open = [threadId];
+  let areBusy = false;
   for (let parent = open.pop(); parent !== undefined; parent = open.pop()) {
     for (const child of yield* orchestrator.listAppOwnedChildThreadIds(parent)) {
       if (seen.has(child)) continue;
       seen.add(child);
       open.push(child);
       const { runs, isBusy } = yield* workLeft(orchestrator, child);
-      if (isBusy || runs.length > 0) return true;
+      areBusy ||= isBusy || runs.length > 0;
     }
   }
-  return false;
+  return { count: seen.size - 1, areBusy };
 });
 
 /** Stops all work of a marked session and returns only once none is left. */
@@ -142,7 +149,10 @@ export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
   for (let check = 0; check < STOP_CHECKS; check += 1) {
     // Read after the mark, so a turn that started just before it is seen too.
     const { runs, isBusy } = yield* workLeft(orchestrator, move.threadId);
-    if (runs.length === 0 && !isBusy && !(yield* childrenWork(orchestrator, move.threadId))) return;
+    const children = yield* childrenOf(orchestrator, move.threadId);
+    const isIdle = runs.length === 0 && !isBusy && !children.areBusy;
+    // An agent below it can be idle and still have work queued, so those are always stopped.
+    if (isIdle && (check > 0 || children.count === 0)) return;
     if (check === 0) {
       yield* (
         orchestrator

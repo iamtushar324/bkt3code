@@ -8865,6 +8865,7 @@
   "c8435b243b5c6451": ["Saved copy. Last update ", ["updated"], "."],
   "1461566c61ebd217": "The files are not saved, so a move takes the chat only.",
   "ad661477fb2efbd6": ["Files saved ", ["saved"], "."],
+  "0a34e267acc95ece": "The older sessions could not be read",
   "237189eca0788ebc": "The saved chat could not be read",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "State",
@@ -18534,6 +18535,7 @@
   "b9281f94b8911990": [["label"], " takes no new sessions"],
   "14d8cad1c08a9d4d": "Choose another machine for this session, or remove the attached files so Auto can choose again.",
   "354fdacf9de83e83": ["Auto chose ", ["label"]],
+  "e10aea0a35ea1a99": "The attached files keep the session on the machine Auto chose before.",
   "a35d1d9f814a90f4": [
     "Free CPU: ",
     ["cpu"],

@@ -157,8 +157,8 @@ it.effect("continues a stopped runner's session once, for the people it belongs 
     const other = { userId: UserId.make("user-other"), canManage: true };
     const move = { environmentId: runnerId, threadId, targetEnvironmentId: hubId };
 
-    assert.deepStrictEqual((yield* hub.threads(other, 10)).threads, []);
-    assert.strictEqual((yield* hub.threads(person, 10)).threads.length, 1);
+    assert.deepStrictEqual((yield* hub.threads(other, null)).threads, []);
+    assert.strictEqual((yield* hub.threads(person, null)).threads.length, 1);
     assert.strictEqual((yield* Effect.flip(hub.move(other, move))).reason, "not_found");
 
     const moved = yield* hub.move(person, move);
@@ -236,7 +236,7 @@ it.effect("holds the source while a target's answer is lost, and frees it after 
     yield* hub.settleMoves;
     assert.strictEqual(new Set(ids).size, 1);
     assert.strictEqual(ids.length, 2);
-    assert.strictEqual((yield* hub.threads(person, 10)).threads[0]?.moveUnfinished, false);
+    assert.strictEqual((yield* hub.threads(person, null)).threads[0]?.moveUnfinished, false);
     assert.deepStrictEqual(yield* store.movedFrom(runnerId, "unconfirmed"), []);
 
     yield* store.returnMove(runnerId, ids[0]!);
@@ -426,17 +426,42 @@ it.effect("shares a project that a runner got after the person connected", () =>
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
 
-it.effect("lists as many saved sessions as asked and says when there are more", () =>
+it.effect("lists the saved sessions page by page, also when their times are equal", () =>
   Effect.gen(function* () {
     const store = yield* HubStore.HubStore;
-    yield* store.saveThread(runnerId, thread);
-    yield* store.saveThread(runnerId, { ...thread, threadId: ThreadId.make("thread-2") });
-    const hub = yield* makeHub({ ...server, local: runner({}), remote: () => runner({}) });
-    const person = { userId: owner, canManage: false };
-    const first = yield* hub.threads(person, 1);
-    assert.deepStrictEqual([first.threads.length, first.more], [1, true]);
-    const all = yield* hub.threads(person, 2);
-    assert.deepStrictEqual([all.threads.length, all.more], [2, false]);
+    const ids = ["thread-1", "thread-2", "thread-3"].map((id) => ThreadId.make(id));
+    for (const id of ids) yield* store.saveThread(runnerId, { ...thread, threadId: id });
+    const listed: Array<ThreadId> = [];
+    let last: HubStore.HubThreadPosition | null = null;
+    for (const _ of ids) {
+      const page: ReadonlyArray<HubStore.StoredThread> = yield* store.threadsOf(owner, 1, last);
+      last = page[0]!.saved;
+      listed.push(last.threadId);
+    }
+    assert.deepStrictEqual(listed.toSorted(), ids);
+    assert.deepStrictEqual(yield* store.threadsOf(owner, 1, last), []);
+  }).pipe(Effect.provide(layerTest), Effect.scoped),
+);
+
+it.effect("holds no source for a copy that was removed while the target was asked", () =>
+  Effect.gen(function* () {
+    yield* copyOnce();
+    const store = yield* HubStore.HubStore;
+    const hub = yield* makeHub({
+      ...server,
+      local: runner({
+        status: store.removeThread(runnerId, threadId).pipe(Effect.as(status)),
+      }),
+      remote: () => runner({ status: Effect.fail(unreachable) }),
+    });
+    const error = yield* Effect.flip(
+      hub.move(
+        { userId: owner, canManage: false },
+        { environmentId: runnerId, threadId, targetEnvironmentId: hubId },
+      ),
+    );
+    assert.strictEqual(error.reason, "not_found");
+    assert.deepStrictEqual(yield* store.movedFrom(runnerId, "all"), []);
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
 
@@ -513,20 +538,29 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
     const child = ThreadId.make("thread-child");
     const runsOf = new Map<string, ReadonlyArray<unknown>>([
       [threadId, [{ id: "run-1", status: "waiting" }]],
-      [child, [{ id: "run-2", status: "running" }]],
+      [child, [{ id: "run-2", status: "failed" }]],
     ]);
+    // The agent below waits for its usage limit to end, and would then go on.
+    let isRetryArmed = true;
     const orchestrator = {
       getThreadShell: () => Effect.succeed({ id: threadId, deletedAt: null, handoff } as never),
       getThreadRecords: (id: string) =>
         Effect.sync(
-          () => ({ thread: {}, runs: runsOf.get(id), providerThreads: [], turnItems: [] }) as never,
+          () =>
+            ({
+              thread: { limitRecovery: { autoResume: id === child && isRetryArmed } },
+              runs: runsOf.get(id),
+              providerThreads: [],
+              turnItems: [],
+            }) as never,
         ),
       listAppOwnedChildThreadIds: (id: string) => Effect.succeed(id === threadId ? [child] : []),
       dispatch: (command: { readonly type: string; readonly handoff?: unknown }) => {
         sent.push(command.type);
         if (command.type === "thread.handoff.update") handoff = command.handoff;
         // A stop ends the agents below the session, but not a turn that waits.
-        else runsOf.set(command.type === "thread.stop" ? child : threadId, []);
+        else if (command.type === "thread.stop") isRetryArmed = false;
+        else runsOf.set(threadId, []);
         return Effect.succeed({} as never);
       },
     };
@@ -543,13 +577,14 @@ it.effect("marks a moved session and stops its turn and the agents below it", ()
 
 it.effect("takes only silence, not a wrong answer, for a runner that is down", () =>
   Effect.gen(function* () {
-    const reasonAt = (answer: number | null) =>
+    const reasonAt = (answer: number | null, isLinked = true) =>
       makeRemoteRunner.pipe(
         Effect.flatMap((remote) => Effect.flip(remote(runnerId).status)),
         Effect.map((error) => error.reason),
         // A link reports each of these the same way.
         Effect.provideService(PeerLinks.PeerLinks, {
-          get: () => Effect.succeedSome({ urls: ["https://runner.test"] }),
+          get: () =>
+            isLinked ? Effect.succeedSome({ urls: ["https://runner.test"] }) : Effect.succeedNone,
           resolve: () =>
             Effect.fail(new PeerLinkError({ reason: "unreachable", message: "No answer." })),
         } as never),
@@ -568,6 +603,8 @@ it.effect("takes only silence, not a wrong answer, for a runner that is down", (
     assert.strictEqual(yield* reasonAt(401), "failed");
     assert.strictEqual(yield* reasonAt(200), "failed");
     assert.strictEqual(yield* reasonAt(502), "unreachable");
+    // Unlinked while it was asked.
+    assert.strictEqual(yield* reasonAt(502, false), "forbidden");
     const silent = yield* Effect.forkChild(reasonAt(null));
     yield* TestClock.adjust("5 seconds");
     assert.strictEqual(yield* Fiber.join(silent), "unreachable");

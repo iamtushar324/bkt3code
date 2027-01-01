@@ -8964,6 +8964,7 @@
   "c8435b243b5c6451": ["Sparad kopia. Senast uppdaterad ", ["updated"], "."],
   "1461566c61ebd217": "Filerna är inte sparade, så bara chatten flyttas.",
   "ad661477fb2efbd6": ["Filer sparade ", ["saved"], "."],
+  "0a34e267acc95ece": "Det gick inte att läsa de äldre sessionerna",
   "237189eca0788ebc": "Den sparade chatten kunde inte läsas",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "Status",
@@ -18645,6 +18646,7 @@
   "b9281f94b8911990": [["label"], " tar inte emot nya sessioner"],
   "14d8cad1c08a9d4d": "Välj en annan dator för sessionen, eller ta bort de bifogade filerna så att Auto kan välja igen.",
   "354fdacf9de83e83": ["Auto valde ", ["label"]],
+  "e10aea0a35ea1a99": "De bifogade filerna håller kvar sessionen på datorn som Auto valde tidigare.",
   "a35d1d9f814a90f4": [
     "Ledig CPU: ",
     ["cpu"],

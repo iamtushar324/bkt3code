@@ -46,22 +46,20 @@ export const useHubWeights = (
 export const allowAttachedAutoChoice = (environmentId: EnvironmentId): Promise<boolean> | null => {
   const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
   const chosen = runners.find((runner) => runner.environmentId === environmentId);
-  return chosen === undefined ? null : checkAttachedChoice(runners, chosen);
+  return chosen === undefined ? null : checkAttachedChoice(chosen);
 };
 
-const checkAttachedChoice = async (
-  runners: HubOverview["runners"],
-  chosen: HubOverview["runners"][number],
-): Promise<boolean> => {
-  if (chosen.takesSessions) {
-    await announceAutoChoice(
-      runners.filter((runner) => runner.online && runner.takesSessions),
-      chosen.environmentId,
-    );
-    return true;
-  }
+const checkAttachedChoice = async (chosen: HubOverview["runners"][number]): Promise<boolean> => {
   const m = await getMessages();
   const label = chosen.label;
+  if (chosen.takesSessions) {
+    toastManager.add({
+      type: "info",
+      title: m(msg`Auto chose ${{ label }}`),
+      description: m(msg`The attached files keep the session on the machine Auto chose before.`),
+    });
+    return true;
+  }
   toastManager.add({
     type: "warning",
     title: m(msg`${{ label }} takes no new sessions`),

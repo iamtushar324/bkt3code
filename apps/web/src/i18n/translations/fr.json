@@ -9067,6 +9067,7 @@
   "c8435b243b5c6451": ["Copie enregistrée. Dernière mise à jour ", ["updated"], "."],
   "1461566c61ebd217": "Les fichiers ne sont pas enregistrés, seul le chat sera donc déplacé.",
   "ad661477fb2efbd6": ["Fichiers enregistrés ", ["saved"], "."],
+  "0a34e267acc95ece": "Impossible de lire les sessions plus anciennes",
   "237189eca0788ebc": "Impossible de lire le chat enregistré",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "État",
@@ -18852,6 +18853,7 @@
   "b9281f94b8911990": [["label"], " n’accepte pas de nouvelles sessions"],
   "14d8cad1c08a9d4d": "Choisissez une autre machine pour cette session, ou retirez les fichiers joints pour qu’Auto puisse choisir à nouveau.",
   "354fdacf9de83e83": ["Auto a choisi ", ["label"]],
+  "e10aea0a35ea1a99": "Les fichiers joints gardent la session sur la machine choisie auparavant par Auto.",
   "a35d1d9f814a90f4": [
     "CPU libre : ",
     ["cpu"],

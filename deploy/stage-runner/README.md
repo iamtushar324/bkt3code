@@ -16,6 +16,9 @@ sudo systemctl enable --now t3-stage-runner.service
 deploy/stage-runner/proxy.sh
 ```
 
+Then turn on **Require Clerk identity** on the runner and link it as
+[the hub page](../../docs/operations/hub.md) says. Without that setting the hub does not use the runner.
+
 Stop it with `sudo systemctl stop t3-stage-runner.service` to see what the hub does when a runner fails.
 Remove it with `sudo systemctl disable --now t3-stage-runner.service` and
 `sudo docker service rm stage-runner-proxy`.

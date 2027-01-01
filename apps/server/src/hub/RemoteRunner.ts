@@ -59,8 +59,15 @@ export const makeRemoteRunner = Effect.gen(function* () {
     environmentId: EnvironmentId,
   ) {
     const link = Option.flatten(yield* links.get(environmentId).pipe(Effect.option));
+    if (Option.isNone(link) || link.value.urls.length === 0) {
+      // Nothing was asked, so this is no silence either.
+      return yield* new HubError({
+        reason: "forbidden",
+        message: "The runner is no longer linked.",
+      });
+    }
     const answers = yield* Effect.forEach(
-      Option.match(link, { onNone: () => [], onSome: ({ urls }) => urls }),
+      link.value.urls,
       (url) =>
         httpClient.execute(HttpClientRequest.get(`${url}/.well-known/t3/environment`)).pipe(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),

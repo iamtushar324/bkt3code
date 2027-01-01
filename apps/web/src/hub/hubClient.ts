@@ -9,6 +9,7 @@ import {
   type EnvironmentId,
   type HubMoveInput,
   type HubRunnerUpdateInput,
+  type HubSavedThread,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -67,20 +68,28 @@ const post = (path: string, body: unknown) =>
 
 export const readHubOverview = () => call(HttpClientRequest.get(url("overview")), decodeOverview);
 
-/** How many saved sessions the page lists; it grows when a person asks for older ones. */
-export const hubThreadLimitAtom = Atom.make(200);
+const threadsAfter = (last: HubSavedThread | null) =>
+  ask(
+    HttpClientRequest.get(
+      last === null
+        ? url("threads")
+        : `${url("threads")}?updated=${encodeURIComponent(last.updatedAt)}&environment=${encodeURIComponent(last.environmentId)}&thread=${encodeURIComponent(last.threadId)}`,
+    ),
+    decodeThreads,
+  ).pipe(Effect.provide(PrimaryEnvironmentHttpLayer.layer));
 
-const NO_THREADS: HubSavedThreads = { threads: [], more: false };
-
-/** The saved sessions, read only while something shows them, again with each answer of the hub. */
+/**
+ * The newest saved sessions and whom they belong to. Read only while something shows them,
+ * again with each answer of the hub; older pages are read once, when a person asks.
+ */
 export const hubThreadsAtom = Atom.make((get) => {
-  const limit = get(hubThreadLimitAtom);
-  return get(hubOverviewAtom) === null
-    ? Effect.succeed(NO_THREADS)
-    : ask(HttpClientRequest.get(`${url("threads")}?limit=${limit}`), decodeThreads).pipe(
-        Effect.provide(PrimaryEnvironmentHttpLayer.layer),
-      );
+  const overview = get(hubOverviewAtom);
+  return overview === null
+    ? Effect.succeed(null)
+    : threadsAfter(null).pipe(Effect.map((page) => ({ ...page, userId: overview.userId })));
 });
+
+export const readOlderHubThreads = (last: HubSavedThread) => Effect.runPromise(threadsAfter(last));
 
 export const readHubTranscript = (environmentId: EnvironmentId, threadId: ThreadId) =>
   call(

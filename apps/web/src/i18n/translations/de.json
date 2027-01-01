@@ -9095,6 +9095,7 @@
   "c8435b243b5c6451": ["Gespeicherte Kopie. Letzte Änderung ", ["updated"], "."],
   "1461566c61ebd217": "Die Dateien sind nicht gespeichert, daher wird nur der Chat verschoben.",
   "ad661477fb2efbd6": ["Dateien gespeichert ", ["saved"], "."],
+  "0a34e267acc95ece": "Die älteren Sitzungen konnten nicht gelesen werden",
   "237189eca0788ebc": "Der gespeicherte Chat konnte nicht gelesen werden",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "Status",
@@ -18818,6 +18819,7 @@
   "b9281f94b8911990": [["label"], " nimmt keine neuen Sitzungen an"],
   "14d8cad1c08a9d4d": "Wähle für diese Sitzung einen anderen Rechner oder entferne die angehängten Dateien, damit Auto neu wählen kann.",
   "354fdacf9de83e83": ["Auto hat ", ["label"], " gewählt"],
+  "e10aea0a35ea1a99": "Die angehängten Dateien halten die Sitzung auf dem Rechner, den Auto zuvor gewählt hat.",
   "a35d1d9f814a90f4": [
     "Freie CPU: ",
     ["cpu"],

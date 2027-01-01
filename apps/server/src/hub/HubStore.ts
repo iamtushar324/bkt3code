@@ -113,6 +113,9 @@ export interface StoredThread {
   readonly codeVersion: string | null;
 }
 
+/** Where a page of the saved sessions ended. */
+export type HubThreadPosition = Pick<HubSavedThread, "updatedAt" | "environmentId" | "threadId">;
+
 export interface StoredMove {
   readonly environmentId: EnvironmentId;
   readonly moved: HubMovedThread;
@@ -463,13 +466,19 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         stored,
       ),
 
-    /** The newest saved sessions a person may see; null is the server's operator, who sees all. */
-    threadsOf: (userId: string | null, limit: number) =>
+    /**
+     * The newest saved sessions a person may see, or those after `after` in that order. A null
+     * user is the server's operator, who sees all.
+     */
+    threadsOf: (userId: string | null, limit: number, after: HubThreadPosition | null) =>
       sql<ThreadRow>`
         SELECT ${threadColumns} FROM ${threadSource}
-        WHERE ${userId} IS NULL OR owner_user_id = ${userId}
-          OR EXISTS (SELECT 1 FROM json_each(member_user_ids) WHERE value = ${userId})
-        ORDER BY updated_at DESC, thread.environment_id, thread.thread_id
+        WHERE (${userId} IS NULL OR owner_user_id = ${userId}
+            OR EXISTS (SELECT 1 FROM json_each(member_user_ids) WHERE value = ${userId}))
+          AND (${after?.updatedAt ?? null} IS NULL
+            OR (updated_at, thread.environment_id, thread.thread_id)
+              < (${after?.updatedAt ?? null}, ${after?.environmentId ?? null}, ${after?.threadId ?? null}))
+        ORDER BY updated_at DESC, thread.environment_id DESC, thread.thread_id DESC
         LIMIT ${limit}
       `.pipe(Effect.flatMap(Effect.forEach(toThread)), stored),
 
@@ -578,24 +587,30 @@ const make = Effect.fn("HubStore.make")(function* (directory: string) {
         stored,
       ),
 
-    /** Written before the last look at the source, and it replaces a refused move. */
+    /**
+     * Written before the last look at the source, and it replaces a refused move. False when
+     * the saved copy is gone: a hold without it could never end.
+     */
     beginMove: Effect.fn("HubStore.beginMove")(function* (
       environmentId: EnvironmentId,
       moved: HubMovedThread,
     ) {
-      yield* sql`
+      const held = yield* sql`
         INSERT INTO hub_moves (
           environment_id, thread_id, handoff_id, target_environment_id, target_label,
           target_thread_id, state, moved_at
-        ) VALUES (
-          ${environmentId}, ${moved.threadId}, ${moved.handoffId}, ${moved.targetEnvironmentId},
-          ${moved.targetLabel}, ${moved.targetThreadId}, 'checking', ${yield* now}
         )
+        SELECT environment_id, thread_id, ${moved.handoffId}, ${moved.targetEnvironmentId},
+          ${moved.targetLabel}, ${moved.targetThreadId}, 'checking', ${yield* now}
+        FROM hub_threads
+        WHERE environment_id = ${environmentId} AND thread_id = ${moved.threadId}
         ON CONFLICT (environment_id, thread_id) DO UPDATE SET
           handoff_id = excluded.handoff_id, target_environment_id = excluded.target_environment_id,
           target_label = excluded.target_label, target_thread_id = excluded.target_thread_id,
           state = excluded.state, moved_at = excluded.moved_at, confirmed = 0
+        RETURNING handoff_id
       `;
+      return held.length > 0;
     }, stored),
 
     /** The source is down and held, so the target may now get the session. */

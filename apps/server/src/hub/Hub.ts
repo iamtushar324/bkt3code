@@ -47,8 +47,11 @@ export interface HubActor {
 
 export interface HubApi {
   readonly overview: (actor: HubActor) => Effect.Effect<HubOverview, HubError>;
-  /** The newest `limit` saved sessions of this person. */
-  readonly threads: (actor: HubActor, limit: number) => Effect.Effect<HubSavedThreads, HubError>;
+  /** One page of this person's saved sessions, newest first, from after a position. */
+  readonly threads: (
+    actor: HubActor,
+    after: HubStore.HubThreadPosition | null,
+  ) => Effect.Effect<HubSavedThreads, HubError>;
   readonly transcript: (
     actor: HubActor,
     environmentId: EnvironmentId,
@@ -75,6 +78,9 @@ export interface HubApi {
 
 /** `api` is null on a server that is not a hub. */
 export class Hub extends Context.Service<Hub, { readonly api: HubApi | null }>()("t3/hub/Hub") {}
+
+/** The saved sessions one answer lists. */
+const THREAD_PAGE = 100;
 
 const notFound = new HubError({
   reason: "not_found",
@@ -337,6 +343,10 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     };
     // Held first and then looked at again: a source that starts in between is told or is seen.
     yield* store.beginMove(environmentId, moved).pipe(
+      Effect.filterOrFail(
+        (isHeld) => isHeld,
+        () => notFound,
+      ),
       Effect.andThen(requireStopped(environmentId)),
       Effect.andThen(store.startMove(environmentId, handoffId)),
       Effect.onError(() => store.returnMove(environmentId, handoffId).pipe(Effect.ignore)),
@@ -407,11 +417,11 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     return { environmentId, label: result.label, httpBaseUrl, credential: result.credential };
   });
 
-  const threads: HubApi["threads"] = Effect.fn("Hub.threads")(function* (actor, limit) {
-    const found = yield* store.threadsOf(actor.userId, limit + 1);
+  const threads: HubApi["threads"] = Effect.fn("Hub.threads")(function* (actor, after) {
+    const found = yield* store.threadsOf(actor.userId, THREAD_PAGE + 1, after);
     return {
-      threads: found.slice(0, limit).map((thread) => thread.saved),
-      more: found.length > limit,
+      threads: found.slice(0, THREAD_PAGE).map((thread) => thread.saved),
+      more: found.length > THREAD_PAGE,
     };
   });
 

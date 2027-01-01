@@ -9048,6 +9048,7 @@
   "c8435b243b5c6451": ["Cópia salva. Última atualização ", ["updated"], "."],
   "1461566c61ebd217": "Os arquivos não estão salvos, então só o chat será movido.",
   "ad661477fb2efbd6": ["Arquivos salvos ", ["saved"], "."],
+  "0a34e267acc95ece": "Não foi possível ler as sessões mais antigas",
   "237189eca0788ebc": "Não foi possível ler o chat salvo",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "Estado",
@@ -18788,6 +18789,7 @@
   "b9281f94b8911990": [["label"], " não aceita novas sessões"],
   "14d8cad1c08a9d4d": "Escolha outra máquina para esta sessão ou remova os arquivos anexados para que o Auto possa escolher de novo.",
   "354fdacf9de83e83": ["O Auto escolheu ", ["label"]],
+  "e10aea0a35ea1a99": "Os arquivos anexados mantêm a sessão na máquina que o Auto escolheu antes.",
   "a35d1d9f814a90f4": [
     "CPU livre: ",
     ["cpu"],

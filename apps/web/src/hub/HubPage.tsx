@@ -1,7 +1,14 @@
 // T3-CUSTOM(expbkt3): the hub's page: its runners, the saved sessions, and the move of a
 // stopped runner's session to another one.
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, HubRunner, HubSavedThread, HubTranscript } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import type {
+  EnvironmentId,
+  HubOverview,
+  HubRunner,
+  HubSavedThread,
+  HubSavedThreads,
+  HubTranscript,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -33,10 +40,10 @@ import { isElectron } from "../env";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import {
   hubOverviewAtom,
-  hubThreadLimitAtom,
   hubThreadsAtom,
   moveHubThread,
   readHubTranscript,
+  readOlderHubThreads,
   updateHubRunner,
 } from "./hubClient";
 import { refreshHub } from "./hubConnections";
@@ -240,16 +247,39 @@ function SavedChat({
   );
 }
 
-export function HubPage() {
+/** What one person sees. It holds their chats, so another person gets a new one. */
+function HubContent({ overview }: { overview: HubOverview }) {
   const gt = useGT();
   const m = useMessages();
-  const overview = useAtomValue(hubOverviewAtom);
   const [open, setOpen] = useState<HubTranscript | null>(null);
-  const runners = overview?.runners ?? [];
+  /** Everything listed when older sessions were last asked for, and those. */
+  const [older, setOlder] = useState<HubSavedThreads | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const { runners } = overview;
   const saved = useAtomValue(hubThreadsAtom);
-  const listed = Option.getOrNull(AsyncResult.value(saved));
-  const threads = listed?.threads ?? [];
-  const setLimit = useAtomSet(hubThreadLimitAtom);
+  const newest = Option.getOrNull(AsyncResult.value(saved));
+  const listed = newest?.userId === overview.userId ? newest : null;
+  const fresh = new Set(listed?.threads.map(threadKey));
+  const threads = [
+    ...(listed?.threads ?? []),
+    ...(older?.threads.filter((thread) => !fresh.has(threadKey(thread))) ?? []),
+  ];
+  const last = threads.at(-1);
+  const hasMore = (older ?? listed)?.more === true;
+  const showOlder = (from: HubSavedThread) => {
+    setIsLoading(true);
+    readOlderHubThreads(from)
+      .then(
+        (page) => setOlder({ threads: [...threads, ...page.threads], more: page.more }),
+        (error: unknown) =>
+          toastManager.add({
+            type: "error",
+            title: gt`The older sessions could not be read`,
+            description: messageOf(error),
+          }),
+      )
+      .finally(() => setIsLoading(false));
+  };
   const runnerOf = (thread: HubSavedThread) =>
     runners.find((runner) => runner.environmentId === thread.environmentId);
   // Only a stopped runner's session moves here, and a move without an answer can be tried again.
@@ -268,6 +298,110 @@ export function HubPage() {
       }),
     );
   };
+  if (open !== null) {
+    return (
+      <SavedChat transcript={open} targets={targetsOf(open.thread)} onClose={() => setOpen(null)} />
+    );
+  }
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-medium">
+          <T>Runners</T>
+        </h2>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{gt`Runner`}</TableHead>
+              <TableHead>{gt`State`}</TableHead>
+              <TableHead>{gt`Load`}</TableHead>
+              <TableHead>{gt`Running sessions`}</TableHead>
+              <TableHead>{gt`Auto may use it`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {runners.map((runner) => (
+              <RunnerRow
+                key={runner.environmentId}
+                runner={runner}
+                canManage={overview.canManage}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-medium">
+          <T>Saved sessions</T>
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          <T>
+            Copies of your sessions on the other runners, kept for 30 days. When a runner stops, you
+            can read its sessions here and move them to another one.
+          </T>
+        </p>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{gt`Session`}</TableHead>
+              <TableHead>{gt`Runner`}</TableHead>
+              <TableHead>{gt`Last update`}</TableHead>
+              <TableHead>{gt`Files`}</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {threads.map((thread) => (
+              <TableRow key={threadKey(thread)}>
+                <TableCell>
+                  <div className="font-medium">{thread.title}</div>
+                  <div className="text-muted-foreground">{thread.projectTitle}</div>
+                </TableCell>
+                <TableCell>
+                  {thread.movedTo === null
+                    ? (runnerOf(thread)?.label ?? gt`Removed runner`)
+                    : thread.movedTo.threadId === null
+                      ? gt`Move to ${{ label: thread.movedTo.label }} not finished`
+                      : gt`Moved to ${{ label: thread.movedTo.label }}`}
+                </TableCell>
+                <TableCell>{formatRelativeTimeLabel(thread.updatedAt, undefined, m)}</TableCell>
+                <TableCell>{thread.codeSavedAt === null ? gt`Not saved` : gt`Saved`}</TableCell>
+                <TableCell>
+                  <Button size="sm" variant="outline" onClick={() => read(thread)}>
+                    <T>Read</T>
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {AsyncResult.isFailure(saved) ? (
+          <p className="text-sm text-destructive">
+            <T>The list of saved sessions could not be read. It is tried again.</T>
+          </p>
+        ) : listed !== null && threads.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            <T>No session is saved yet.</T>
+          </p>
+        ) : null}
+        {hasMore && last !== undefined ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            disabled={isLoading}
+            onClick={() => showOlder(last)}
+          >
+            <T>Show older sessions</T>
+          </Button>
+        ) : null}
+      </section>
+    </>
+  );
+}
+
+export function HubPage() {
+  const overview = useAtomValue(hubOverviewAtom);
   return (
     <SidebarInset>
       <WorkspacePageHeader electron={isElectron}>
@@ -281,109 +415,8 @@ export function HubPage() {
             <p className="text-sm text-muted-foreground">
               <T>This server is not a hub, or it did not answer yet.</T>
             </p>
-          ) : open !== null ? (
-            <SavedChat
-              transcript={open}
-              targets={targetsOf(open.thread)}
-              onClose={() => setOpen(null)}
-            />
           ) : (
-            <>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-base font-medium">
-                  <T>Runners</T>
-                </h2>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{gt`Runner`}</TableHead>
-                      <TableHead>{gt`State`}</TableHead>
-                      <TableHead>{gt`Load`}</TableHead>
-                      <TableHead>{gt`Running sessions`}</TableHead>
-                      <TableHead>{gt`Auto may use it`}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {runners.map((runner) => (
-                      <RunnerRow
-                        key={runner.environmentId}
-                        runner={runner}
-                        canManage={overview.canManage}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </section>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-base font-medium">
-                  <T>Saved sessions</T>
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  <T>
-                    Copies of your sessions on the other runners, kept for 30 days. When a runner
-                    stops, you can read its sessions here and move them to another one.
-                  </T>
-                </p>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{gt`Session`}</TableHead>
-                      <TableHead>{gt`Runner`}</TableHead>
-                      <TableHead>{gt`Last update`}</TableHead>
-                      <TableHead>{gt`Files`}</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {threads.map((thread) => (
-                      <TableRow key={threadKey(thread)}>
-                        <TableCell>
-                          <div className="font-medium">{thread.title}</div>
-                          <div className="text-muted-foreground">{thread.projectTitle}</div>
-                        </TableCell>
-                        <TableCell>
-                          {thread.movedTo === null
-                            ? (runnerOf(thread)?.label ?? gt`Removed runner`)
-                            : thread.movedTo.threadId === null
-                              ? gt`Move to ${{ label: thread.movedTo.label }} not finished`
-                              : gt`Moved to ${{ label: thread.movedTo.label }}`}
-                        </TableCell>
-                        <TableCell>
-                          {formatRelativeTimeLabel(thread.updatedAt, undefined, m)}
-                        </TableCell>
-                        <TableCell>
-                          {thread.codeSavedAt === null ? gt`Not saved` : gt`Saved`}
-                        </TableCell>
-                        <TableCell>
-                          <Button size="sm" variant="outline" onClick={() => read(thread)}>
-                            <T>Read</T>
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {AsyncResult.isFailure(saved) ? (
-                  <p className="text-sm text-destructive">
-                    <T>The list of saved sessions could not be read. It is tried again.</T>
-                  </p>
-                ) : listed !== null && threads.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    <T>No session is saved yet.</T>
-                  </p>
-                ) : null}
-                {listed?.more ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="self-start"
-                    onClick={() => setLimit((limit) => limit + 200)}
-                  >
-                    <T>Show older sessions</T>
-                  </Button>
-                ) : null}
-              </section>
-            </>
+            <HubContent key={overview.userId ?? ""} overview={overview} />
           )}
         </div>
       </div>

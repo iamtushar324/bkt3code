@@ -9985,6 +9985,7 @@
   "c8435b243b5c6451": ["Zapisana kopia. Ostatnia zmiana ", ["updated"], "."],
   "1461566c61ebd217": "Pliki nie są zapisane, więc przeniesiony zostanie tylko czat.",
   "ad661477fb2efbd6": ["Pliki zapisane ", ["saved"], "."],
+  "0a34e267acc95ece": "Nie udało się odczytać starszych sesji",
   "237189eca0788ebc": "Nie udało się odczytać zapisanego czatu",
   "5985c67a1cf12a63": "Runner",
   "6522807e51cb29f1": "Stan",
@@ -20204,6 +20205,7 @@
   "b9281f94b8911990": [["label"], " nie przyjmuje nowych sesji"],
   "14d8cad1c08a9d4d": "Wybierz inną maszynę dla tej sesji albo usuń załączone pliki, aby Auto mogło wybrać ponownie.",
   "354fdacf9de83e83": ["Auto wybrało ", ["label"]],
+  "e10aea0a35ea1a99": "Załączone pliki zatrzymują sesję na maszynie, którą Auto wybrało wcześniej.",
   "a35d1d9f814a90f4": [
     "Wolny CPU: ",
     ["cpu"],

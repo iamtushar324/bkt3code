@@ -2,7 +2,9 @@
 import { EnvironmentId, type HubOverview, type HubRunner } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { hubWeights } from "./hubAuto";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { allowAttachedAutoChoice, hubWeights } from "./hubAuto";
+import { hubOverviewAtom } from "./hubClient";
 
 const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
   environmentId: EnvironmentId.make(id),
@@ -36,4 +38,20 @@ it("keeps Auto away from a switched-off runner and prefers the one with fewer se
   expect(weights["off"]).toBe(0);
   expect(weights["free"]).toBeGreaterThan(weights["busy"] ?? 0);
   expect(weights["other"]).toBe(20);
+});
+
+it("does not send a draft with files to a runner that was switched off", async () => {
+  appAtomRegistry.set(hubOverviewAtom, {
+    enabled: true,
+    userId: null,
+    canManage: true,
+    runners: [runner("off", { takesSessions: false }), runner("on", {})],
+  });
+  try {
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"))).toBe(false);
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("on"))).toBe(true);
+    expect(allowAttachedAutoChoice(EnvironmentId.make("not-in-the-hub"))).toBeNull();
+  } finally {
+    appAtomRegistry.set(hubOverviewAtom, null);
+  }
 });

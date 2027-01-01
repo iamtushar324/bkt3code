@@ -134,11 +134,22 @@ const threadsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const { actor } = yield* signedIn(AuthOrchestrationReadScope);
       const api = yield* hubApi;
-      const limit = Number((yield* query).get("limit") ?? "200");
-      if (!Number.isSafeInteger(limit) || limit < 1) {
-        return yield* new HubError({ reason: "invalid", message: "The limit is not valid." });
-      }
-      return yield* answerThreads(yield* api.threads(actor, limit));
+      const params = yield* query;
+      const updatedAt = params.get("updated");
+      const environmentId = params.get("environment");
+      const threadId = params.get("thread");
+      return yield* answerThreads(
+        yield* api.threads(
+          actor,
+          updatedAt && environmentId && threadId
+            ? {
+                updatedAt,
+                environmentId: EnvironmentId.make(environmentId),
+                threadId: ThreadId.make(threadId),
+              }
+            : null,
+        ),
+      );
     }),
   ),
 );
