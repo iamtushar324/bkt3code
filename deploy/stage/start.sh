@@ -39,6 +39,10 @@ export T3CODE_TRACE_MAX_FILES="60"
 # apps/server/src/orchestration-v2/restartBackgroundResume.expbkt3.ts.
 export T3_RESTART_WAKE_SETTLED_BACKGROUND="1"
 
+# This server is the hub for the runners linked in Settings. See docs/operations/hub.md.
+export T3CODE_HUB_ENABLED="1"
+export T3CODE_HUB_URL="https://stagebkt3.dev.beknown.live"
+
 exec node "$SERVER_BUNDLE" serve \
   --mode web \
   --host "10.31.39.131" \

@@ -1,0 +1,202 @@
+// T3-CUSTOM(expbkt3): what a runner serves to the hub. Only a full-access link session an
+// operator approved is admitted: it can already run agents here, so reading and adding
+// sessions adds no power.
+import {
+  HUB_RUNNER_ROUTE,
+  HubAdoptResult,
+  HubChanges,
+  HubEnrollment,
+  HubGrantInput,
+  HubMovedThreads,
+  HubRunnerStatus,
+  HubThreadExport,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as ByteSize from "effect/ByteSize";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { HubError, hubErrorStatus, hubFailure, isHubError } from "./HubError.ts";
+import { HubRunner } from "./HubRunner.ts";
+import { saveEnrollment } from "./movedThreads.ts";
+import { BUNDLE_HEADER, bundleToHeader, MAX_ADOPT_BYTES, unpackAdopt } from "./runnerWire.ts";
+
+const NO_STORE = { "cache-control": "no-store" };
+
+const refusal = (status: number, error: string) =>
+  HttpServerResponse.jsonUnsafe({ error }, { status, headers: NO_STORE });
+
+const admitHub = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const forbidden = new HubError({
+    reason: "forbidden",
+    message: "Only a full-access link of the hub may use this.",
+  });
+  if (request.headers.origin !== undefined) return yield* forbidden;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  if (settings.managedPolicy?.limits?.linkedEnvironments === false) return yield* forbidden;
+  const auth = yield* EnvironmentAuth.EnvironmentAuth;
+  const client = yield* auth
+    .authenticateMcpClient(request)
+    .pipe(Effect.mapError(hubFailure("The link was not accepted.", "forbidden")));
+  if (!client.peerLink || client.access !== "full-access") return yield* forbidden;
+  if (client.userId !== null && !client.operator) return yield* forbidden;
+  return { request, linkExpiresAt: client.linkExpiresAt };
+});
+
+/** Admits the hub, runs the handler, and answers a failure with its sentence. */
+const route = <E, R>(
+  method: "GET" | "POST",
+  name: string,
+  handler: (
+    request: HttpServerRequest.HttpServerRequest,
+  ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+) =>
+  HttpRouter.add(
+    method,
+    `${HUB_RUNNER_ROUTE}/${name}`,
+    admitHub.pipe(
+      Effect.flatMap(({ request, linkExpiresAt }) =>
+        handler(request).pipe(
+          Effect.map((response) =>
+            linkExpiresAt === undefined
+              ? response
+              : HttpServerResponse.setHeader(
+                  response,
+                  LINK_EXPIRES_AT_HEADER,
+                  DateTime.formatIso(linkExpiresAt),
+                ),
+          ),
+        ),
+      ),
+      Effect.catch((error) =>
+        isHubError(error)
+          ? (error.reason === "failed"
+              ? Effect.logWarning("A request of the hub failed", error)
+              : Effect.void
+            ).pipe(Effect.as(refusal(hubErrorStatus(error), error.message)))
+          : Effect.logWarning("A request of the hub failed", error).pipe(
+              Effect.as(refusal(500, "The request failed.")),
+            ),
+      ),
+    ),
+  );
+
+const answer = <S extends Schema.Top>(schema: S) => {
+  const encode = Schema.encodeEffect(Schema.toCodecJson(schema));
+  return (value: S["Type"]) =>
+    encode(value).pipe(
+      Effect.map((body) => HttpServerResponse.jsonUnsafe(body, { headers: NO_STORE })),
+      Effect.mapError(hubFailure("The answer could not be written.")),
+    );
+};
+
+const body = <S extends Schema.Top>(schema: S) => {
+  const decode = Schema.decodeUnknownEffect(Schema.toCodecJson(schema));
+  return (request: HttpServerRequest.HttpServerRequest) =>
+    request.json.pipe(
+      Effect.flatMap(decode),
+      Effect.mapError(hubFailure("The request is not valid.", "invalid")),
+    );
+};
+
+const query = (request: HttpServerRequest.HttpServerRequest, name: string) =>
+  new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(name);
+
+const threadOf = (request: HttpServerRequest.HttpServerRequest) => {
+  const threadId = query(request, "thread");
+  return threadId
+    ? Effect.succeed(ThreadId.make(threadId))
+    : Effect.fail(new HubError({ reason: "invalid", message: "The request names no session." }));
+};
+
+const done = HttpServerResponse.jsonUnsafe({ ok: true }, { headers: NO_STORE });
+
+const answerStatus = answer(HubRunnerStatus);
+const answerChanges = answer(HubChanges);
+const answerThread = answer(Schema.NullOr(HubThreadExport));
+const answerAdopt = answer(HubAdoptResult);
+const readMoved = body(HubMovedThreads);
+const readEnrollment = body(HubEnrollment);
+const readGrant = body(HubGrantInput);
+
+export const hubRunnerRouteLayer = Layer.mergeAll(
+  route("GET", "status", () =>
+    HubRunner.pipe(
+      Effect.flatMap((runner) => runner.status),
+      Effect.flatMap(answerStatus),
+    ),
+  ),
+  route("GET", "changes", (request) =>
+    Effect.gen(function* () {
+      const after = Number(query(request, "after") ?? "0");
+      if (!Number.isSafeInteger(after) || after < 0) {
+        return yield* new HubError({ reason: "invalid", message: "The position is not valid." });
+      }
+      const runner = yield* HubRunner;
+      return yield* answerChanges(yield* runner.changes(after));
+    }),
+  ),
+  route("GET", "thread", (request) =>
+    Effect.gen(function* () {
+      const runner = yield* HubRunner;
+      return yield* answerThread(yield* runner.exportThread(yield* threadOf(request)));
+    }),
+  ),
+  route("GET", "bundle", (request) =>
+    Effect.gen(function* () {
+      const runner = yield* HubRunner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hub-out-" });
+      const file = path.join(directory, "code.bundle");
+      const code = yield* runner.bundle(yield* threadOf(request), file);
+      return HttpServerResponse.uint8Array(yield* fileSystem.readFile(file), {
+        contentType: "application/x-git-bundle",
+        headers: { ...NO_STORE, [BUNDLE_HEADER]: yield* bundleToHeader(code) },
+      });
+    }).pipe(Effect.scoped),
+  ),
+  route("POST", "adopt", (request) =>
+    Effect.gen(function* () {
+      const runner = yield* HubRunner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { input, bundle } = yield* request.arrayBuffer.pipe(
+        Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_ADOPT_BYTES)),
+        Effect.mapError(hubFailure("The session did not arrive whole.", "invalid")),
+        Effect.flatMap((buffer) => unpackAdopt(new Uint8Array(buffer))),
+      );
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-hub-in-" });
+      const file = path.join(directory, "code.bundle");
+      if (bundle !== null) yield* fileSystem.writeFile(file, bundle);
+      return yield* answerAdopt(yield* runner.adopt(input, bundle === null ? null : file));
+    }).pipe(Effect.scoped),
+  ),
+  route("POST", "fence", (request) =>
+    Effect.gen(function* () {
+      const runner = yield* HubRunner;
+      yield* runner.fence((yield* readMoved(request)).moved);
+      return done;
+    }),
+  ),
+  route("POST", "grant", (request) =>
+    Effect.gen(function* () {
+      const runner = yield* HubRunner;
+      yield* runner.grant(yield* readGrant(request));
+      return done;
+    }),
+  ),
+  route("POST", "enroll", (request) =>
+    readEnrollment(request).pipe(Effect.flatMap(saveEnrollment), Effect.as(done)),
+  ),
+);
