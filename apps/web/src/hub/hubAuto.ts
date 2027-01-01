@@ -38,6 +38,40 @@ export const useHubWeights = (
   weights: Readonly<Record<string, number>>,
 ) => hubWeights(useAtomValue(hubOverviewAtom), environmentIds, weights);
 
+/**
+ * Files tie a draft to the machine Auto chose before, so nothing is compared when it is sent.
+ * Says why that machine, or answers false when it takes no new sessions any more. Null when
+ * the hub does not know the machine.
+ */
+export const allowAttachedAutoChoice = (environmentId: EnvironmentId): Promise<boolean> | null => {
+  const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
+  const chosen = runners.find((runner) => runner.environmentId === environmentId);
+  return chosen === undefined ? null : checkAttachedChoice(runners, chosen);
+};
+
+const checkAttachedChoice = async (
+  runners: HubOverview["runners"],
+  chosen: HubOverview["runners"][number],
+): Promise<boolean> => {
+  if (chosen.takesSessions) {
+    await announceAutoChoice(
+      runners.filter((runner) => runner.online && runner.takesSessions),
+      chosen.environmentId,
+    );
+    return true;
+  }
+  const m = await getMessages();
+  const label = chosen.label;
+  toastManager.add({
+    type: "warning",
+    title: m(msg`${{ label }} takes no new sessions`),
+    description: m(
+      msg`Choose another machine for this session, or remove the attached files so Auto can choose again.`,
+    ),
+  });
+  return false;
+};
+
 const GIBIBYTE = 1024 ** 3;
 
 /** Says which machine Auto chose and the numbers it compared, then returns the choice. */

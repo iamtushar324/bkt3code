@@ -18528,7 +18528,11 @@
   "1cb10014a915111e": "Peak CPU",
   "33fbdf6330826565": "Peak Mem",
   "6cd3e5943e8d66ff": "Read",
+  "dc23a32896cccb9a": "The list of saved sessions could not be read. It is tried again.",
   "09b255b4b47ad2f9": "No session is saved yet.",
+  "c74fe04280c2b060": "Show older sessions",
+  "b9281f94b8911990": [["label"], " takes no new sessions"],
+  "14d8cad1c08a9d4d": "Choose another machine for this session, or remove the attached files so Auto can choose again.",
   "354fdacf9de83e83": ["Auto chose ", ["label"]],
   "a35d1d9f814a90f4": [
     "Free CPU: ",

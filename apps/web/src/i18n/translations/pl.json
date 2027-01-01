@@ -20198,7 +20198,11 @@
   "1cb10014a915111e": "Szczytowe CPU",
   "33fbdf6330826565": "Szczytowa pamięć",
   "6cd3e5943e8d66ff": "Odczyt",
+  "dc23a32896cccb9a": "Nie udało się odczytać listy zapisanych sesji. Próba zostanie ponowiona.",
   "09b255b4b47ad2f9": "Nie zapisano jeszcze żadnej sesji.",
+  "c74fe04280c2b060": "Pokaż starsze sesje",
+  "b9281f94b8911990": [["label"], " nie przyjmuje nowych sesji"],
+  "14d8cad1c08a9d4d": "Wybierz inną maszynę dla tej sesji albo usuń załączone pliki, aby Auto mogło wybrać ponownie.",
   "354fdacf9de83e83": ["Auto wybrało ", ["label"]],
   "a35d1d9f814a90f4": [
     "Wolny CPU: ",

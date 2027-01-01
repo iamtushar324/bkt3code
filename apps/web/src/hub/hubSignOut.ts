@@ -9,6 +9,10 @@ export const onHubSignOut = (handler: () => void) => {
 };
 
 export const signOutOfHubRunners = () => {
-  window.localStorage.removeItem(HUB_RUNNERS_STORAGE_KEY);
   forget?.();
+  try {
+    window.localStorage.removeItem(HUB_RUNNERS_STORAGE_KEY);
+  } catch {
+    // Blocked storage holds no runners, and must not stop the sign-out.
+  }
 };

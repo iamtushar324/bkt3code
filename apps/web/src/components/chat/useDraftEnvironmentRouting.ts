@@ -3,6 +3,8 @@ import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-reque
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useLoadBalancedEnvironment } from "../../hooks/useLoadBalancedEnvironment";
+// T3-CUSTOM(expbkt3): Auto must not use a runner that the hub switched off.
+import { allowAttachedAutoChoice } from "../../hub/hubAuto";
 import { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -241,6 +243,12 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       automaticEnvironment &&
       originalDraft.loadBalancedEnvironmentId != null &&
       !composerHasAttachments;
+    // T3-CUSTOM(expbkt3): BEGIN - a draft with files keeps its machine and skips the balancing.
+    const attachedChoice =
+      automaticEnvironment && originalDraft.loadBalancedEnvironmentId != null && !shouldBalance
+        ? allowAttachedAutoChoice(originalDraft.environmentId)
+        : null;
+    // T3-CUSTOM(expbkt3): END
     if (
       !shouldBalance &&
       (!isGitRepo ||
@@ -249,7 +257,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         originalDraft.worktreePath !== null ||
         originalDraft.branch !== null)
     )
-      return null;
+      return attachedChoice; // T3-CUSTOM(expbkt3): null without the hub's check.
     const composerDraft = useComposerDraftStore.getState().getComposerDraft(draftId);
     const readCurrentRouting = () => {
       const current = readRouting();
@@ -290,7 +298,9 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       const { environmentId, projectId } = originalDraft;
       const cwd = readProject(scopeProjectRef(environmentId, projectId))?.workspaceRoot;
       if (!cwd) return null;
-      return readInitialBranchRefs(environmentId, cwd).then((refs): boolean | "changed" => {
+      return readInitialBranchRefs(environmentId, cwd).then(async (refs) => {
+        // T3-CUSTOM(expbkt3)
+        if (attachedChoice !== null && !(await attachedChoice)) return false;
         if (!readCurrentRouting()) return "changed";
         const branch = resolveDefaultWorktreeBaseBranch(refs);
         const currentBranch = getDraftSession(draftId)?.branch;

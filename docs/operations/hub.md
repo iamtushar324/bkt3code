@@ -31,8 +31,8 @@ continue one session would both change code. A person decides, and the old runne
 continue the session before the hub shows it as online again.
 
 If the new runner does not answer during a move, the hub keeps the move open and holds the old runner.
-It asks the new runner again until it gets an answer. If that runner never returns, remove its link,
-then move the session to another one.
+It asks the new runner again until it gets an answer. The session can already be there, so nobody can
+move it to a third runner until then. If the link of the new runner is gone, link it again.
 
 There is one small gap. When a runner starts while the hub does not answer, it waits some seconds and
 then starts normally. The hub stops a moved session on it at the next check.

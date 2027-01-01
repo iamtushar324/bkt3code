@@ -1,6 +1,6 @@
 // T3-CUSTOM(expbkt3): the hub's page: its runners, the saved sessions, and the move of a
 // stopped runner's session to another one.
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, HubRunner, HubSavedThread, HubTranscript } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
@@ -33,6 +33,7 @@ import { isElectron } from "../env";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import {
   hubOverviewAtom,
+  hubThreadLimitAtom,
   hubThreadsAtom,
   moveHubThread,
   readHubTranscript,
@@ -246,7 +247,9 @@ export function HubPage() {
   const [open, setOpen] = useState<HubTranscript | null>(null);
   const runners = overview?.runners ?? [];
   const saved = useAtomValue(hubThreadsAtom);
-  const threads = Option.getOrElse(AsyncResult.value(saved), () => []);
+  const listed = Option.getOrNull(AsyncResult.value(saved));
+  const threads = listed?.threads ?? [];
+  const setLimit = useAtomSet(hubThreadLimitAtom);
   const runnerOf = (thread: HubSavedThread) =>
     runners.find((runner) => runner.environmentId === thread.environmentId);
   // Only a stopped runner's session moves here, and a move without an answer can be tried again.
@@ -360,10 +363,24 @@ export function HubPage() {
                     ))}
                   </TableBody>
                 </Table>
-                {threads.length === 0 ? (
+                {AsyncResult.isFailure(saved) ? (
+                  <p className="text-sm text-destructive">
+                    <T>The list of saved sessions could not be read. It is tried again.</T>
+                  </p>
+                ) : listed !== null && threads.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     <T>No session is saved yet.</T>
                   </p>
+                ) : null}
+                {listed?.more ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="self-start"
+                    onClick={() => setLimit((limit) => limit + 200)}
+                  >
+                    <T>Show older sessions</T>
+                  </Button>
                 ) : null}
               </section>
             </>

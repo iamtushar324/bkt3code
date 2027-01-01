@@ -38,25 +38,28 @@ const decodeMove = Schema.decodeUnknownEffect(Schema.toCodecJson(HubMoveResult))
 const decodePair = Schema.decodeUnknownEffect(Schema.toCodecJson(HubPairResult));
 const decodeDone = Schema.decodeUnknownEffect(Schema.Struct({ ok: Schema.Boolean }));
 
+const ask = <A, E>(
+  request: HttpClientRequest.HttpClientRequest,
+  decode: (body: unknown) => Effect.Effect<A, E>,
+) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.execute(request);
+    if (response.status === 200) {
+      return yield* response.json.pipe(Effect.flatMap(decode));
+    }
+    const message = yield* response.json.pipe(
+      Effect.flatMap(decodeRefusal),
+      Effect.map((refusal) => refusal.error),
+      Effect.orElseSucceed(() => `The hub answered HTTP ${response.status}.`),
+    );
+    return yield* new HubRequestError({ message, status: response.status });
+  }).pipe(Effect.provide(PrimaryEnvironmentHttpLayer.layer));
+
 const call = <A, E>(
   request: HttpClientRequest.HttpClientRequest,
   decode: (body: unknown) => Effect.Effect<A, E>,
-): Promise<A> =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-      const response = yield* client.execute(request);
-      if (response.status === 200) {
-        return yield* response.json.pipe(Effect.flatMap(decode));
-      }
-      const message = yield* response.json.pipe(
-        Effect.flatMap(decodeRefusal),
-        Effect.map((refusal) => refusal.error),
-        Effect.orElseSucceed(() => `The hub answered HTTP ${response.status}.`),
-      );
-      return yield* new HubRequestError({ message, status: response.status });
-    }).pipe(Effect.provide(PrimaryEnvironmentHttpLayer.layer)),
-  );
+): Promise<A> => Effect.runPromise(ask(request, decode));
 
 const url = (path: string) => resolvePrimaryEnvironmentHttpUrl(`${HUB_ROUTE}/${path}`);
 const post = (path: string, body: unknown) =>
@@ -64,15 +67,18 @@ const post = (path: string, body: unknown) =>
 
 export const readHubOverview = () => call(HttpClientRequest.get(url("overview")), decodeOverview);
 
+/** How many saved sessions the page lists; it grows when a person asks for older ones. */
+export const hubThreadLimitAtom = Atom.make(200);
+
+const NO_THREADS: HubSavedThreads = { threads: [], more: false };
+
 /** The saved sessions, read only while something shows them, again with each answer of the hub. */
-export const hubThreadsAtom = Atom.make((get) =>
-  get(hubOverviewAtom) === null
-    ? Effect.succeed([])
-    : Effect.tryPromise({
-        try: () => call(HttpClientRequest.get(url("threads")), decodeThreads),
-        catch: (cause) => cause,
-      }).pipe(Effect.map((answer) => answer.threads)),
-);
+export const hubThreadsAtom = Atom.make((get) => {
+  const limit = get(hubThreadLimitAtom);
+  return get(hubOverviewAtom) === null
+    ? Effect.succeed(NO_THREADS)
+    : ask(HttpClientRequest.get(`${url("threads")}?limit=${limit}`), decodeThreads);
+});
 
 export const readHubTranscript = (environmentId: EnvironmentId, threadId: ThreadId) =>
   call(

@@ -18846,7 +18846,11 @@
   "1cb10014a915111e": "Pic CPU",
   "33fbdf6330826565": "Pic mém.",
   "6cd3e5943e8d66ff": "Lecture",
+  "dc23a32896cccb9a": "Impossible de lire la liste des sessions enregistrées. Une nouvelle tentative aura lieu.",
   "09b255b4b47ad2f9": "Aucune session enregistrée pour le moment.",
+  "c74fe04280c2b060": "Afficher les sessions plus anciennes",
+  "b9281f94b8911990": [["label"], " n’accepte pas de nouvelles sessions"],
+  "14d8cad1c08a9d4d": "Choisissez une autre machine pour cette session, ou retirez les fichiers joints pour qu’Auto puisse choisir à nouveau.",
   "354fdacf9de83e83": ["Auto a choisi ", ["label"]],
   "a35d1d9f814a90f4": [
     "CPU libre : ",

@@ -18812,7 +18812,11 @@
   "1cb10014a915111e": "CPU-Spitze",
   "33fbdf6330826565": "Speicherspitze",
   "6cd3e5943e8d66ff": "Lesen",
+  "dc23a32896cccb9a": "Die Liste der gespeicherten Sitzungen konnte nicht gelesen werden. Es wird erneut versucht.",
   "09b255b4b47ad2f9": "Noch keine Sitzung gespeichert.",
+  "c74fe04280c2b060": "Ältere Sitzungen anzeigen",
+  "b9281f94b8911990": [["label"], " nimmt keine neuen Sitzungen an"],
+  "14d8cad1c08a9d4d": "Wähle für diese Sitzung einen anderen Rechner oder entferne die angehängten Dateien, damit Auto neu wählen kann.",
   "354fdacf9de83e83": ["Auto hat ", ["label"], " gewählt"],
   "a35d1d9f814a90f4": [
     "Freie CPU: ",

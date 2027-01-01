@@ -85,15 +85,17 @@ export const copyRunner = Effect.fn("HubSync.copyRunner")(function* (
   for (const { threadId, attempts } of yield* store.queued(environmentId)) {
     yield* copyThread(environmentId, threadId, runner).pipe(
       Effect.andThen(store.dequeue(environmentId, threadId)),
+      // Put back first: one slow session looks like a runner that is down, and must not stay
+      // at the front of the queue.
+      Effect.tapError(() => store.requeue(environmentId, threadId, attempts)),
       Effect.catchIf(
-        // A runner that went away keeps its queue for its return.
         (error) => error.reason !== "unreachable",
         (error) =>
           Effect.logWarning("The hub could not copy a session; it tries again later", {
             environmentId,
             threadId,
             error,
-          }).pipe(Effect.andThen(store.requeue(environmentId, threadId, attempts))),
+          }),
       ),
     );
   }

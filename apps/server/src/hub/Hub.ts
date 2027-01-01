@@ -12,9 +12,9 @@ import {
   type HubPairResult,
   type HubRunner as HubRunnerView,
   type HubRunnerStatus,
-  type HubSavedThread,
+  type HubSavedThreads,
   type HubTranscript,
-  ThreadId,
+  type ThreadId,
   UserId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -23,7 +23,8 @@ import * as DateTime from "effect/DateTime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
+import * as Exit from "effect/Exit";
+import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
@@ -36,6 +37,7 @@ import { HubError, hubFailure } from "./HubError.ts";
 import { HubRunner, type HubRunnerApi } from "./HubRunner.ts";
 import * as HubStore from "./HubStore.ts";
 import { hashToken, startHubSync } from "./HubSync.ts";
+import { importedThreadId } from "./movedThreads.ts";
 import { makeRemoteRunner } from "./RemoteRunner.ts";
 
 /** Who asks. A null user is a local operator, who sees everything. */
@@ -46,7 +48,8 @@ export interface HubActor {
 
 export interface HubApi {
   readonly overview: (actor: HubActor) => Effect.Effect<HubOverview, HubError>;
-  readonly threads: (actor: HubActor) => Effect.Effect<ReadonlyArray<HubSavedThread>, HubError>;
+  /** The newest `limit` saved sessions of this person. */
+  readonly threads: (actor: HubActor, limit: number) => Effect.Effect<HubSavedThreads, HubError>;
   readonly transcript: (
     actor: HubActor,
     environmentId: EnvironmentId,
@@ -92,6 +95,9 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
   const { here } = input;
   /** One move at a time: two people must not continue the same session twice. */
   const moving = yield* Semaphore.make(1);
+  /** The projects each person was last given on each runner. */
+  const granted = new Map<string, string>();
+  const granting = yield* FiberMap.make<string>();
 
   const mayRead = (actor: HubActor, thread: HubStore.StoredThread) =>
     actor.userId === null || thread.userIds.includes(actor.userId);
@@ -107,8 +113,48 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     return thread.saved;
   });
 
+  /**
+   * Shows a person the projects on each runner that they have here. It repeats when those
+   * projects change, because a project can arrive long after the person connected.
+   */
+  const grantProjects = Effect.fn("Hub.grantProjects")(function* (
+    userId: UserId,
+    runners: ReadonlyArray<HubStore.StoredRunner>,
+  ) {
+    const repositoryKeys = yield* input.local.repositoryKeysOf(userId);
+    for (const { environmentId, online, status } of runners) {
+      if (!online || status === null) continue;
+      const shared = status.projects
+        .filter(({ repositoryKey }) => repositoryKeys.some((key) => key === repositoryKey))
+        .map(({ projectId }) => projectId)
+        .toSorted()
+        .join("\n");
+      const key = `${environmentId}:${userId}`;
+      if (shared === "" || granted.get(key) === shared) continue;
+      yield* FiberMap.run(
+        granting,
+        key,
+        input
+          .remote(environmentId)
+          .grant({ userId, repositoryKeys })
+          .pipe(
+            Effect.andThen(Effect.sync(() => granted.set(key, shared))),
+            Effect.catch((error) =>
+              Effect.logWarning("The hub could not share a runner's projects", {
+                environmentId,
+                error,
+              }),
+            ),
+          ),
+        { onlyIfMissing: true },
+      );
+    }
+  });
+
   const overview: HubApi["overview"] = Effect.fn("Hub.overview")(function* (actor) {
     const local = yield* input.local.status;
+    const linked = yield* store.runners;
+    if (actor.userId !== null) yield* grantProjects(actor.userId, linked);
     const view = (
       runner: Pick<
         HubRunnerView,
@@ -123,9 +169,7 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
       resources: status?.resources ?? null,
       activeSessions: status?.activeSessions ?? 0,
     });
-    const runners = (yield* store.runners).map((runner) =>
-      view({ ...runner, isHub: false }, runner.status),
-    );
+    const runners = linked.map((runner) => view({ ...runner, isHub: false }, runner.status));
     return {
       enabled: true,
       userId: actor.userId,
@@ -161,44 +205,45 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     },
   );
 
-  /** The id the target gives the session: an import derives it from these three. */
-  const targetThreadId = (environmentId: EnvironmentId, threadId: ThreadId, handoffId: string) =>
-    digest
-      .digest(
-        Digest.sha256,
-        new TextEncoder().encode(`${environmentId}\n${threadId}\n${handoffId}`),
-      )
-      .pipe(
-        Effect.map((hash) => ThreadId.make(`thread:import:${Hex.encode(hash).slice(0, 32)}`)),
-        Effect.mapError(hubFailure("The move could not start.")),
-      );
-
   const runnerAt = (environmentId: EnvironmentId): HubRunnerApi =>
     environmentId === here.environmentId ? input.local : input.remote(environmentId);
 
-  /** Asks the target, which answers the same each time for one handoff id. */
+  /**
+   * Asks the target, which answers the same each time for one handoff id. A refusal frees the
+   * source only when the target has nothing: on a first try, or when the target looked.
+   */
   const askTarget = Effect.fn("Hub.askTarget")(function* (
     environmentId: EnvironmentId,
     moved: HubMovedThread,
+    tried: "first" | "again",
   ) {
     const content = yield* store.content(environmentId, moved.threadId);
     if (content === null) return yield* notFound;
+    const isRefusal = ({ reason }: HubError) =>
+      reason === "no_project" ||
+      reason === "code" ||
+      (tried === "first" && reason !== "unreachable" && reason !== "failed");
+    // A session saved while its project was still cloned does not name the repository itself.
+    const repositoryKey =
+      content.thread.repositoryKey ??
+      (yield* store.runners)
+        .find((runner) => runner.environmentId === environmentId)
+        ?.status?.projects.find((project) => project.projectId === content.thread.projectId)
+        ?.repositoryKey ??
+      null;
     const adopted = yield* runnerAt(moved.targetEnvironmentId)
       .adopt(
         {
           sourceEnvironmentId: environmentId,
           handoffId: moved.handoffId,
-          thread: content.thread,
+          thread: { ...content.thread, repositoryKey },
           bundle: content.bundle,
         },
         content.bundle === null ? null : store.bundlePath(content.bundle),
       )
       .pipe(
-        // Without a clear refusal the session may exist there, so the source stays held.
         Effect.tapError((error) =>
-          error.reason === "unreachable" || error.reason === "failed"
-            ? Effect.void
-            : store.returnMove(environmentId, moved.handoffId),
+          isRefusal(error) ? store.returnMove(environmentId, moved.handoffId) : Effect.void,
         ),
       );
     yield* store.finishMove(environmentId, moved.handoffId, adopted.threadId);
@@ -209,6 +254,20 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
       targetThreadId: adopted.threadId,
     });
     return { environmentId: moved.targetEnvironmentId, threadId: adopted.threadId };
+  });
+
+  /** Refuses a move while the session's runner works. Silence is the only sign that it does not. */
+  const requireStopped = Effect.fn("Hub.requireStopped")(function* (environmentId: EnvironmentId) {
+    const source = yield* input.remote(environmentId).status.pipe(Effect.result);
+    if (Result.isSuccess(source)) {
+      return yield* new HubError({
+        reason: "invalid",
+        message:
+          "The session's runner answers, so open the session there. Its own Move action takes the whole session along.",
+      });
+    }
+    // An answer this hub cannot use still comes from a server that runs.
+    if (source.failure.reason !== "unreachable") return yield* source.failure;
   });
 
   const move: HubApi["move"] = Effect.fn("Hub.move")(function* (
@@ -242,35 +301,28 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     }
 
     const earlier = moveUnfinished ? yield* store.move(environmentId, threadId) : null;
-    if (earlier !== null && labelOf(earlier.moved.targetEnvironmentId) !== undefined) {
-      if (earlier.moved.targetEnvironmentId !== targetEnvironmentId) {
-        return yield* new HubError({
-          reason: "invalid",
-          message: `An earlier move to ${earlier.moved.targetLabel} has no answer yet. Try that runner again.`,
-        });
-      }
-      return yield* askTarget(environmentId, earlier.moved);
-    }
-    if (earlier === null) {
-      if (labelOf(environmentId) === undefined) {
+    if (earlier !== null) {
+      const { targetEnvironmentId: earlierId, targetLabel: earlierLabel } = earlier.moved;
+      if (labelOf(earlierId) === undefined || earlierId !== targetEnvironmentId) {
         return yield* new HubError({
           reason: "invalid",
           message:
-            "The session's runner is no longer linked, so the hub cannot stop the session there. Link the runner again to move it.",
+            labelOf(earlierId) === undefined
+              ? `An earlier move to ${earlierLabel} has no answer, so the session can be there. Link ${earlierLabel} again to end that move.`
+              : `An earlier move to ${earlierLabel} has no answer yet. Try that runner again.`,
         });
       }
-      const source = yield* input.remote(environmentId).status.pipe(Effect.result);
-      if (Result.isSuccess(source)) {
-        return yield* new HubError({
-          reason: "invalid",
-          message:
-            "The session's runner answers, so open the session there. Its own Move action takes the whole session along.",
-        });
-      }
-      // An answer this hub cannot use still comes from a server that runs.
-      if (source.failure.reason !== "unreachable") return yield* source.failure;
+      return yield* askTarget(environmentId, earlier.moved, "again");
     }
-    // Asked first, so a target that is down does not hold the session.
+    if (labelOf(environmentId) === undefined) {
+      return yield* new HubError({
+        reason: "invalid",
+        message:
+          "The session's runner is no longer linked, so the hub cannot stop the session there. Link the runner again to move it.",
+      });
+    }
+    yield* requireStopped(environmentId);
+    // Asked before the hold, so a target that is down does not hold the session.
     yield* runnerAt(targetEnvironmentId).status;
     const handoffId = yield* random.uuidV4();
     const moved: HubMovedThread = {
@@ -278,11 +330,21 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
       handoffId,
       targetEnvironmentId,
       targetLabel,
-      targetThreadId: yield* targetThreadId(environmentId, threadId, handoffId),
+      targetThreadId: yield* importedThreadId({ environmentId, threadId, handoffId }).pipe(
+        Effect.provideService(Digest.Digest, digest),
+        Effect.mapError(hubFailure("The move could not start.")),
+      ),
       returned: false,
     };
-    yield* store.beginMove(environmentId, moved);
-    return yield* askTarget(environmentId, moved);
+    // Held first and then looked at again: a source that starts in between is told or is seen.
+    yield* store.beginMove(environmentId, moved).pipe(
+      Effect.andThen(requireStopped(environmentId)),
+      Effect.andThen(store.startMove(environmentId, handoffId)),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit) ? Effect.void : store.returnMove(environmentId, handoffId),
+      ),
+    );
+    return yield* askTarget(environmentId, moved, "first");
   }, moving.withPermits(1));
 
   /** Ends the moves that got no answer, also when their source is back and held. */
@@ -299,7 +361,7 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
         Effect.gen(function* () {
           const current = yield* store.move(environmentId, moved.threadId);
           if (current?.state !== "pending" || current.moved.handoffId !== moved.handoffId) return;
-          yield* askTarget(environmentId, moved).pipe(
+          yield* askTarget(environmentId, moved, "again").pipe(
             Effect.catch((error) =>
               Effect.logWarning("A move has no answer yet", { threadId: moved.threadId, error }),
             ),
@@ -348,8 +410,13 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
     return { environmentId, label: result.label, httpBaseUrl, credential: result.credential };
   });
 
-  const threads: HubApi["threads"] = (actor) =>
-    store.threadsOf(actor.userId).pipe(Effect.map((found) => found.map((thread) => thread.saved)));
+  const threads: HubApi["threads"] = Effect.fn("Hub.threads")(function* (actor, limit) {
+    const found = yield* store.threadsOf(actor.userId, limit + 1);
+    return {
+      threads: found.slice(0, limit).map((thread) => thread.saved),
+      more: found.length > limit,
+    };
+  });
 
   return {
     overview,

@@ -63,6 +63,11 @@ let registrations: ReadonlyArray<PlatformConnectionRegistration> = [];
 let confirmed = false;
 /** Counts the sign-outs, so an answer from before one is dropped. */
 let signOuts = 0;
+/**
+ * Set when another person's connections were here. The registry must see one list without
+ * them: it keeps a live socket when a runner only changes its credential.
+ */
+let mustClose = false;
 /** When each runner last accepted its kept session, and how often it gave no answer since. */
 const checks = new Map<string, { readonly at: number; readonly silent: number }>();
 let refreshing: Promise<void> | null = null;
@@ -103,15 +108,33 @@ const loadState = () => {
   return stored;
 };
 
-/** Forgets every session of this person on the runners: they signed out. */
-const clearHubRunners = () => {
+/** Forgets the person in this tab. What is stored stays as it is. */
+const resetTab = () => {
   signOuts += 1;
   confirmed = false;
+  mustClose = true;
   checks.clear();
-  setState(EMPTY);
+  state = null;
+  registrations = [];
   appAtomRegistry.set(hubOverviewAtom, null);
 };
+
+/** Forgets every session of this person on the runners: they signed out. */
+const clearHubRunners = () => {
+  resetTab();
+  setState(EMPTY);
+};
 onHubSignOut(clearHubRunners);
+
+/** Another tab signed out, or somebody else signed in there. */
+const followOtherTab = (event: StorageEvent) => {
+  if (event.key !== HUB_RUNNERS_STORAGE_KEY || state === null) return;
+  const stored = Option.flatMap(Option.fromNullishOr(event.newValue), decodeState);
+  if (Option.isSome(stored) && stored.value.userId === state.userId) return;
+  resetTab();
+  nextRefreshAt = 0;
+};
+if (typeof window !== "undefined") window.addEventListener("storage", followOtherTab);
 
 /** Whether the runner still accepts the kept session; null when it gave no answer. */
 const sessionHolds = (runner: StoredRunner) =>
@@ -200,25 +223,32 @@ const applyOverview = async (overview: HubOverview): Promise<boolean> => {
   if (signOuts !== before) return true;
   const current = loadState();
   const isSamePerson = current.userId === overview.userId;
+  const linked = overview.runners.filter(
+    (runner) => !runner.isHub && !byHand.has(runner.environmentId),
+  );
   // Somebody else signed in here: their access must not use the earlier person's sessions.
-  const own = isSamePerson ? current.runners : [];
+  const own = isSamePerson
+    ? current.runners.filter((kept) =>
+        linked.some((runner) => runner.environmentId === kept.environmentId),
+      )
+    : [];
   if (!isSamePerson) {
     checks.clear();
-    setState({ userId: overview.userId, runners: [] });
+    mustClose = true;
   }
+  // Before anything else waits: a runner that left the list must not connect meanwhile.
+  setState({ userId: overview.userId, runners: own });
   confirmed = true;
   appAtomRegistry.set(hubOverviewAtom, overview);
   // Clerk loads after the app; without its token a runner would refuse the person.
   if (overview.userId !== null && (await readTeamClerkToken()) === null) return false;
   const runners = await Promise.all(
-    overview.runners
-      .filter((runner) => !runner.isHub && !byHand.has(runner.environmentId))
-      .map((runner) =>
-        connectRunner(
-          runner,
-          own.find((item) => item.environmentId === runner.environmentId),
-        ),
+    linked.map((runner) =>
+      connectRunner(
+        runner,
+        own.find((item) => item.environmentId === runner.environmentId),
       ),
+    ),
   );
   if (signOuts !== before) return true;
   setState({
@@ -259,6 +289,10 @@ export const withHubRunners = <E, R>(
       if (own.length === 0) return own;
       if (Date.now() > nextRefreshAt && document.visibilityState === "visible") {
         void refreshHub();
+      }
+      if (mustClose) {
+        mustClose = false;
+        return own;
       }
       if (!confirmed) return own;
       const ids = new Set(own.map((registration) => registration.target.environmentId));

@@ -37,11 +37,10 @@ const REASONS: Readonly<Record<number, HubError["reason"]>> = {
   404: "not_found",
   409: "no_project",
   422: "code",
-  // A proxy in front of a runner that is down.
-  502: "unreachable",
-  503: "unreachable",
-  504: "unreachable",
 };
+/** What a proxy or a tunnel in front of a runner that is down answers. */
+const DOWN_STATUSES = new Set([502, 503, 504, 521, 522, 523, 530]);
+const PROBE_TIMEOUT = Duration.seconds(5);
 
 const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String }));
 
@@ -55,19 +54,47 @@ export const makeRemoteRunner = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const fileSystem = yield* FileSystem.FileSystem;
 
+  /** A link counts any wrong answer as silence. A server that answers is not a stopped one. */
+  const answersOtherwise = Effect.fn("RemoteRunner.answersOtherwise")(function* (
+    environmentId: EnvironmentId,
+  ) {
+    const link = Option.flatten(yield* links.get(environmentId).pipe(Effect.option));
+    const answers = yield* Effect.forEach(
+      Option.match(link, { onNone: () => [], onSome: ({ urls }) => urls }),
+      (url) =>
+        httpClient.execute(HttpClientRequest.get(`${url}/.well-known/t3/environment`)).pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+          Effect.timeout(PROBE_TIMEOUT),
+          Effect.map((response) => !DOWN_STATUSES.has(response.status)),
+          Effect.catch((error) =>
+            Effect.succeed(PeerLinks.certificateErrorCode(error) !== undefined),
+          ),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return answers.includes(true);
+  });
+
   return (environmentId: EnvironmentId): RemoteRunner => {
     const call = Effect.fn("RemoteRunner.call")(function* (
       request: (url: string) => HttpClientRequest.HttpClientRequest,
       timeout: Duration.Duration,
     ) {
       const resolved = yield* links.resolve(environmentId).pipe(
-        Effect.mapError(
-          (error) =>
+        Effect.catch((error) =>
+          Effect.gen(function* () {
             // Only silence counts as a runner that is down; an ended link does not.
-            new HubError({
-              reason: error.reason === "unreachable" ? "unreachable" : "forbidden",
-              message: error.message,
-            }),
+            if (error.reason !== "unreachable") {
+              return yield* new HubError({ reason: "forbidden", message: error.message });
+            }
+            if (yield* answersOtherwise(environmentId)) {
+              return yield* new HubError({
+                reason: "failed",
+                message: "The runner's address answers, but not as this runner. Check its link.",
+              });
+            }
+            return yield* new HubError({ reason: "unreachable", message: error.message });
+          }),
         ),
       );
       const response = yield* httpClient
@@ -105,7 +132,10 @@ export const makeRemoteRunner = Effect.gen(function* () {
           () => `${resolved.link.label} answered HTTP ${response.status}. Check its version.`,
         ),
       );
-      return yield* new HubError({ reason: REASONS[response.status] ?? "failed", message });
+      const reason = DOWN_STATUSES.has(response.status)
+        ? "unreachable"
+        : (REASONS[response.status] ?? "failed");
+      return yield* new HubError({ reason, message });
     });
 
     const read = <S extends Schema.Top>(schema: S) => {
@@ -156,7 +186,7 @@ export const makeRemoteRunner = Effect.gen(function* () {
             ? null
             : yield* fileSystem
                 .readFile(bundlePath)
-                .pipe(Effect.mapError(hubFailure("The saved files could not be read.")));
+                .pipe(Effect.mapError(hubFailure("The saved files could not be read.", "invalid")));
         const packed = yield* packAdopt(input, bundle);
         return yield* call(
           (url) =>

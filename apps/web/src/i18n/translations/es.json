@@ -18751,7 +18751,11 @@
   "1cb10014a915111e": "CPU máxima",
   "33fbdf6330826565": "Mem. máxima",
   "6cd3e5943e8d66ff": "Lectura",
+  "dc23a32896cccb9a": "No se pudo leer la lista de sesiones guardadas. Se volverá a intentar.",
   "09b255b4b47ad2f9": "Aún no hay sesiones guardadas.",
+  "c74fe04280c2b060": "Mostrar sesiones anteriores",
+  "b9281f94b8911990": [["label"], " no acepta sesiones nuevas"],
+  "14d8cad1c08a9d4d": "Elige otra máquina para esta sesión o quita los archivos adjuntos para que Auto pueda elegir de nuevo.",
   "354fdacf9de83e83": ["Auto eligió ", ["label"]],
   "a35d1d9f814a90f4": [
     "CPU libre: ",

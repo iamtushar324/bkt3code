@@ -21,6 +21,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -44,7 +45,8 @@ import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { HubError, hubFailure } from "./HubError.ts";
-import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
+import { importedThreadId, markMovedThreads, stopMovedThread } from "./movedThreads.ts";
+import { applyFiles, packFiles } from "./sessionFiles.ts";
 
 /** Events read for one page of changes; the sequence key bounds the scan. */
 const CHANGE_WINDOW = 5_000;
@@ -138,6 +140,7 @@ const make = Effect.gen(function* () {
   const imports = yield* ThreadImportService.ThreadImportService;
   const git = yield* HandoffGit.HandoffGit;
   const random = yield* SecureRandom.SecureRandom;
+  const digest = yield* Digest.Digest;
   const platform = yield* HostProcess.Platform;
   const arch = yield* HostProcess.Architecture;
   const home = yield* HostProcess.HomeDirectory;
@@ -220,14 +223,14 @@ const make = Effect.gen(function* () {
   );
 
   /** Reads the list again when it misses: the project can be newer than the kept list. */
-  const findProject = (matches: (project: Project) => boolean) => {
-    const find = listProjects.pipe(Effect.map((all) => all.find(matches)));
-    return find.pipe(
-      Effect.flatMap((found) =>
-        found === undefined ? forgetProjects.pipe(Effect.andThen(find)) : Effect.succeed(found),
-      ),
-    );
-  };
+  const findProject = Effect.fn("HubRunner.findProject")(function* (
+    matches: (project: Project) => boolean,
+  ) {
+    const known = (yield* listProjects).find(matches);
+    if (known !== undefined) return known;
+    yield* forgetProjects;
+    return (yield* listProjects).find(matches);
+  });
   const projectOf = (projectId: Project["id"]) =>
     findProject((project) => project.id === projectId);
 
@@ -251,6 +254,7 @@ const make = Effect.gen(function* () {
       return {
         threadId,
         title: shell.title,
+        projectId: shell.projectId,
         projectTitle: project?.title ?? "",
         repositoryKey: repositoryKeyOf(project),
         ownerUserId: shell.ownerUserId ?? null,
@@ -274,32 +278,25 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const bundle: HubRunnerApi["bundle"] = Effect.fn("HubRunner.bundle")(function* (
-    threadId,
-    outPath,
-  ) {
-    const shell = yield* threads
-      .getThreadShell(threadId)
-      .pipe(Effect.mapError(hubFailure("The session could not be read.")));
-    if (shell === null) {
-      return yield* new HubError({ reason: "not_found", message: "The session is gone." });
-    }
-    const cwd = shell.worktreePath ?? (yield* projectOf(shell.projectId))?.workspaceRoot;
-    if (cwd === undefined) {
-      return yield* new HubError({ reason: "code", message: "The session has no folder." });
-    }
-    const outDir = yield* fileSystem
-      .makeTempDirectoryScoped({ prefix: "t3-hub-" })
-      .pipe(Effect.mapError(hubFailure("There is no temp space for the files.")));
-    const packId = yield* random.uuidV4();
-    const packed = yield* git
-      .pack({ cwd, handoffId: packId, outDir })
-      .pipe(Effect.mapError((error) => new HubError({ reason: "code", message: error.message })));
-    yield* fileSystem
-      .copyFile(packed.bundlePath, outPath)
-      .pipe(Effect.mapError(hubFailure("The files could not be saved.")));
-    return { packId, branch: packed.branch, tip: packed.tip, snapshot: packed.snapshot };
-  }, Effect.scoped);
+  const bundle: HubRunnerApi["bundle"] = Effect.fn("HubRunner.bundle")(
+    function* (threadId, outPath) {
+      const shell = yield* threads
+        .getThreadShell(threadId)
+        .pipe(Effect.mapError(hubFailure("The session could not be read.")));
+      if (shell === null) {
+        return yield* new HubError({ reason: "not_found", message: "The session is gone." });
+      }
+      const cwd = shell.worktreePath ?? (yield* projectOf(shell.projectId))?.workspaceRoot;
+      if (cwd === undefined) {
+        return yield* new HubError({ reason: "code", message: "The session has no folder." });
+      }
+      return yield* packFiles(cwd, outPath).pipe(
+        Effect.provideService(HandoffGit.HandoffGit, git),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(SecureRandom.SecureRandom, random),
+      );
+    },
+  );
 
   const unpack = Effect.fn("HubRunner.unpack")(function* (
     project: Project,
@@ -327,28 +324,35 @@ const make = Effect.gen(function* () {
       path.basename(project.workspaceRoot),
       `moved-${handoffId.slice(0, 8)}`,
     );
-    const applied = yield* git
-      .apply({
-        repoRoot: project.workspaceRoot,
-        worktreePath,
-        handoffId: code.packId,
-        bundlePath,
-        branch: code.branch,
-        tip: code.tip,
-        snapshot: code.snapshot,
-        submodules: resolveProjectSettings(current, project.id).settings.worktreeSubmodules,
-      })
-      .pipe(Effect.mapError((error) => new HubError({ reason: "code", message: error.message })));
+    const applied = yield* applyFiles(code, {
+      repoRoot: project.workspaceRoot,
+      worktreePath,
+      bundlePath,
+      submodules: resolveProjectSettings(current, project.id).settings.worktreeSubmodules,
+    }).pipe(Effect.provideService(HandoffGit.HandoffGit, git));
     return { worktreePath, branch: applied.branch, undo: applied.undo };
   });
 
   const adopt: HubRunnerApi["adopt"] = Effect.fn("HubRunner.adopt")(function* (input, bundlePath) {
     const { thread, handoffId } = input;
-    const project = yield* findProject(
-      (candidate) =>
-        thread.repositoryKey !== null && repositoryKeyOf(candidate) === thread.repositoryKey,
+    const source = {
+      environmentId: input.sourceEnvironmentId,
+      threadId: thread.threadId,
+      handoffId,
+    };
+    // Looked up first: a refusal below then proves that an earlier try left nothing here.
+    const existing = yield* importedThreadId(source).pipe(
+      Effect.provideService(Digest.Digest, digest),
+      Effect.flatMap(threads.getThreadShell),
+      Effect.mapError(hubFailure("The moved session could not be read.")),
     );
-    if (project === undefined) {
+    const project = yield* findProject((candidate) =>
+      existing === null
+        ? thread.repositoryKey !== null && repositoryKeyOf(candidate) === thread.repositoryKey
+        : candidate.id === existing.projectId,
+    );
+    const projectId = existing?.projectId ?? project?.id;
+    if (projectId === undefined) {
       return yield* new HubError({
         reason: "no_project",
         message: `That runner has no project for the repository of "${thread.projectTitle}". Add it there, then move the session again.`,
@@ -357,19 +361,15 @@ const make = Effect.gen(function* () {
     const code = input.bundle;
     const imported = yield* imports
       .importThread({
-        source: {
-          environmentId: input.sourceEnvironmentId,
-          threadId: thread.threadId,
-          handoffId,
-        },
-        projectId: project.id,
+        source,
+        projectId,
         title: thread.title.trim() || "Moved session",
         modelSelection: thread.modelSelection,
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
         messages: [...thread.messages],
         linkOrigin: undefined,
-        ...(code === null || bundlePath === null
+        ...(code === null || bundlePath === null || project === undefined
           ? {}
           : { workspace: () => unpack(project, handoffId, code, bundlePath) }),
       })

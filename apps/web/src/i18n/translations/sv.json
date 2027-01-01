@@ -18639,7 +18639,11 @@
   "1cb10014a915111e": "Högsta CPU",
   "33fbdf6330826565": "Högsta minne",
   "6cd3e5943e8d66ff": "Läsning",
+  "dc23a32896cccb9a": "Listan över sparade sessioner kunde inte läsas. Ett nytt försök görs.",
   "09b255b4b47ad2f9": "Ingen session är sparad ännu.",
+  "c74fe04280c2b060": "Visa äldre sessioner",
+  "b9281f94b8911990": [["label"], " tar inte emot nya sessioner"],
+  "14d8cad1c08a9d4d": "Välj en annan dator för sessionen, eller ta bort de bifogade filerna så att Auto kan välja igen.",
   "354fdacf9de83e83": ["Auto valde ", ["label"]],
   "a35d1d9f814a90f4": [
     "Ledig CPU: ",

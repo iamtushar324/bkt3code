@@ -18782,7 +18782,11 @@
   "1cb10014a915111e": "Pico de CPU",
   "33fbdf6330826565": "Pico de mem.",
   "6cd3e5943e8d66ff": "Leitura",
+  "dc23a32896cccb9a": "Não foi possível ler a lista de sessões salvas. Haverá uma nova tentativa.",
   "09b255b4b47ad2f9": "Nenhuma sessão salva ainda.",
+  "c74fe04280c2b060": "Mostrar sessões mais antigas",
+  "b9281f94b8911990": [["label"], " não aceita novas sessões"],
+  "14d8cad1c08a9d4d": "Escolha outra máquina para esta sessão ou remova os arquivos anexados para que o Auto possa escolher de novo.",
   "354fdacf9de83e83": ["O Auto escolheu ", ["label"]],
   "a35d1d9f814a90f4": [
     "CPU livre: ",

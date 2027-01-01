@@ -46,7 +46,9 @@ export type HubChanges = typeof HubChanges.Type;
 export const HubThreadExport = Schema.Struct({
   threadId: ThreadId,
   title: Schema.String,
+  projectId: ProjectId,
   projectTitle: Schema.String,
+  /** Null for a folder with no remote, and while its clone is still running. */
   repositoryKey: Schema.NullOr(Schema.String),
   ownerUserId: Schema.NullOr(UserId),
   memberUserIds: Schema.Array(UserId),
@@ -173,7 +175,11 @@ export const HubOverview = Schema.Struct({
 export type HubOverview = typeof HubOverview.Type;
 
 /** The newest saved sessions of one person. */
-export const HubSavedThreads = Schema.Struct({ threads: Schema.Array(HubSavedThread) });
+export const HubSavedThreads = Schema.Struct({
+  threads: Schema.Array(HubSavedThread),
+  /** Whether older ones did not fit the asked number. */
+  more: Schema.Boolean,
+});
 export type HubSavedThreads = typeof HubSavedThreads.Type;
 
 export const HubTranscript = Schema.Struct({

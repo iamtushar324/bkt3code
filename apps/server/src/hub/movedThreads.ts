@@ -3,13 +3,19 @@
 // it again once it is back, in case the hub did not answer.
 import {
   CommandId,
+  type EnvironmentId,
   HUB_ROUTE,
   HubEnrollment,
   HubMovedThreads,
   type HubMovedThread,
+  ThreadId,
 } from "@t3tools/contracts";
+import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as Clock from "effect/Clock";
+import * as Digest from "effect/crypto/Digest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
@@ -21,7 +27,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { ACTIVE_RUN_STATUSES, isActiveRun } from "../orchestration-v2/ThreadManagementService.ts";
+import { isActiveRun } from "../orchestration-v2/ThreadManagementService.ts";
 import { HubError } from "./HubError.ts";
 
 const ENROLLMENT_FILE = "hub-runner.json";
@@ -31,6 +37,20 @@ const ASK_RETRY = Schedule.spaced("3 seconds").pipe(Schedule.upTo({ times: 3 }))
 
 const decodeEnrollment = Schema.decodeUnknownEffect(Schema.fromJsonString(HubEnrollment));
 const encodeEnrollment = Schema.encodeEffect(Schema.fromJsonString(HubEnrollment));
+
+/** The id a server gives an imported session, the same on every try (ThreadImportService). */
+export const importedThreadId = Effect.fn("hub.importedThreadId")(function* (source: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly handoffId: string;
+}) {
+  const digest = yield* Digest.Digest;
+  const hash = yield* digest.digest(
+    Digest.sha256,
+    new TextEncoder().encode(`${source.environmentId}\n${source.threadId}\n${source.handoffId}`),
+  );
+  return ThreadId.make(`thread:import:${Hex.encode(hash).slice(0, 32)}`);
+});
 
 /** Marks the sessions as continued elsewhere, which refuses new turns here, or frees them. */
 export const markMovedThreads = Effect.fn("hub.markMovedThreads")(function* (
@@ -68,22 +88,78 @@ export const markMovedThreads = Effect.fn("hub.markMovedThreads")(function* (
 
 const STOP_CHECKS = 20;
 
-/** Stops every turn of a marked session and returns only once none is left. */
+type Stopper = Pick<
+  Orchestrator.OrchestratorV2["Service"],
+  "dispatch" | "getThreadRecords" | "getThreadShell" | "listAppOwnedChildThreadIds"
+>;
+
+/** The turns of a session that did not end, and whether a tool or an agent of it still works. */
+const workLeft = Effect.fn("hub.workLeft")(function* (orchestrator: Stopper, threadId: ThreadId) {
+  const { thread, runs, providerThreads, turnItems } = yield* orchestrator.getThreadRecords(
+    threadId,
+    ["runs", "providerThreads", "turnItems"],
+    {
+      turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
+      turnItemStatuses: ["pending", "running", "waiting"],
+    },
+  );
+  const background = derivePendingBackgroundWork({
+    latestRun: runs.findLast((run) => run.status !== "queued"),
+    providerThreads,
+    turnItems,
+    activeProviderThreadId: thread.activeProviderThreadId,
+    runs,
+  });
+  return { runs: runs.filter(isActiveRun), isBusy: background.length > 0 };
+});
+
+/** Whether an agent this session delegated to, at any depth, still works. */
+const childrenWork = Effect.fn("hub.childrenWork")(function* (
+  orchestrator: Stopper,
+  threadId: ThreadId,
+) {
+  const seen = new Set<ThreadId>([threadId]);
+  const open = [threadId];
+  for (let parent = open.pop(); parent !== undefined; parent = open.pop()) {
+    for (const child of yield* orchestrator.listAppOwnedChildThreadIds(parent)) {
+      if (seen.has(child)) continue;
+      seen.add(child);
+      open.push(child);
+      const { runs, isBusy } = yield* workLeft(orchestrator, child);
+      if (isBusy || runs.length > 0) return true;
+    }
+  }
+  return false;
+});
+
+/** Stops all work of a marked session and returns only once none is left. */
 export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
-  orchestrator: Pick<
-    Orchestrator.OrchestratorV2["Service"],
-    "dispatch" | "getThreadRecords" | "getThreadShell"
-  >,
+  orchestrator: Stopper,
   move: HubMovedThread,
 ) {
   if ((yield* orchestrator.getThreadShell(move.threadId)) === null) return;
-  const activeRuns = orchestrator
-    .getThreadRecords(move.threadId, ["runs"], { runStatuses: ACTIVE_RUN_STATUSES })
-    .pipe(Effect.map(({ runs }) => runs.filter(isActiveRun)));
+  const reason = `This session continues on ${move.targetLabel}.`;
   for (let check = 0; check < STOP_CHECKS; check += 1) {
     // Read after the mark, so a turn that started just before it is seen too.
-    const runs = yield* activeRuns;
-    if (runs.length === 0) return;
+    const { runs, isBusy } = yield* workLeft(orchestrator, move.threadId);
+    if (runs.length === 0 && !isBusy && !(yield* childrenWork(orchestrator, move.threadId))) return;
+    if (check === 0) {
+      yield* (
+        orchestrator
+          .dispatch({
+            type: "thread.stop",
+            // A later call must stop again, so each one has its own id.
+            commandId: CommandId.make(
+              `command:hub-moved:${move.threadId}:${move.handoffId}:stop:${yield* Clock.currentTimeMillis}`,
+            ),
+            threadId: move.threadId,
+            reason,
+          })
+          // The next checks decide.
+          .pipe(Effect.ignore)
+      );
+    }
+    // A stop leaves the turns that wait.
     for (const run of runs) {
       yield* (
         orchestrator
@@ -94,7 +170,7 @@ export const stopMovedThread = Effect.fn("hub.stopMovedThread")(function* (
             ),
             threadId: move.threadId,
             runId: run.id,
-            reason: `This session continues on ${move.targetLabel}.`,
+            reason,
             holdQueue: true,
           })
           // A turn that ended meanwhile refuses this; the next check decides.

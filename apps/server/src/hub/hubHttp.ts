@@ -134,7 +134,11 @@ const threadsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const { actor } = yield* signedIn(AuthOrchestrationReadScope);
       const api = yield* hubApi;
-      return yield* answerThreads({ threads: [...(yield* api.threads(actor))] });
+      const limit = Number((yield* query).get("limit") ?? "200");
+      if (!Number.isSafeInteger(limit) || limit < 1) {
+        return yield* new HubError({ reason: "invalid", message: "The limit is not valid." });
+      }
+      return yield* answerThreads(yield* api.threads(actor, limit));
     }),
   ),
 );
