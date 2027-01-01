@@ -257,7 +257,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         originalDraft.worktreePath !== null ||
         originalDraft.branch !== null)
     )
-      return attachedChoice; // T3-CUSTOM(expbkt3): null without the hub's check.
+      // T3-CUSTOM(expbkt3): null without the hub's check.
+      return attachedChoice;
     const composerDraft = useComposerDraftStore.getState().getComposerDraft(draftId);
     const readCurrentRouting = () => {
       const current = readRouting();
@@ -297,10 +298,11 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     if (!shouldBalance) {
       const { environmentId, projectId } = originalDraft;
       const cwd = readProject(scopeProjectRef(environmentId, projectId))?.workspaceRoot;
-      if (!cwd) return null;
+      // T3-CUSTOM(expbkt3): BEGIN - the hub's check of a draft with files goes first.
+      if (!cwd) return attachedChoice;
       return readInitialBranchRefs(environmentId, cwd).then(async (refs) => {
-        // T3-CUSTOM(expbkt3)
         if (attachedChoice !== null && !(await attachedChoice)) return false;
+        // T3-CUSTOM(expbkt3): END
         if (!readCurrentRouting()) return "changed";
         const branch = resolveDefaultWorktreeBaseBranch(refs);
         const currentBranch = getDraftSession(draftId)?.branch;
