@@ -275,6 +275,8 @@ import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as GuestHttp from "./guest/http.ts";
 import * as LinkThreadHttp from "./peer/linkThreadHttp.ts";
+// T3-CUSTOM(expbkt3): the hub.
+import { hubLayer } from "./hub/layer.ts";
 import * as CloudLink from "./cloud/CloudLink.ts";
 import * as HostEnrollment from "./cloud/HostEnrollment.ts";
 import * as ConnectReachability from "./cloud/ConnectReachability.ts";
@@ -1213,6 +1215,7 @@ export const layerMakeRoutes = Layer.mergeAll(
     sessionWebhookRouteLayer, // T3-CUSTOM(expbkt3): signed decision callback receiver.
     pullRequestStateRouteLayer,
     presenceRouteLayer,
+    hubLayer, // T3-CUSTOM(expbkt3): hub and runner routes.
   ).pipe(
     Layer.provideMerge(
       UserPresenceService.layer.pipe(

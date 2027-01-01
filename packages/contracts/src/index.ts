@@ -74,6 +74,8 @@ export * from "./guestStream.ts";
 export * from "./applicationEvent.ts";
 export * from "./orchestratorMcp.ts";
 export * from "./peerLink.ts";
+// T3-CUSTOM(expbkt3): the hub that lists runners and keeps session copies.
+export * from "./hub.expbkt3.ts";
 export * from "./threadMetadataMcp.ts";
 export * from "./threadPullRequest.ts";
 export * from "./threadSearch.ts";

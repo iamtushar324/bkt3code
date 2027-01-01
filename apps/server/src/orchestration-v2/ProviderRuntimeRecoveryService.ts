@@ -1211,6 +1211,8 @@ export const make = Effect.gen(function* () {
           );
           const enabled =
             continueAfterRestart !== null &&
+            // T3-CUSTOM(expbkt3): a session the hub moved continues on its new runner only.
+            projection.thread.handoff?.state !== "departed" &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings
               .continueThreadsAfterServerUpdate;
           const result = yield* reconcileProjection(projection, trigger, enabled, stoppedThisPass);

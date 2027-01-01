@@ -34,6 +34,8 @@ import * as Schema from "effect/Schema";
 
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
+// T3-CUSTOM(expbkt3)
+import { withHubFence } from "./hub/movedThreads.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { flushCompileCache } from "./compileCache.ts";
@@ -615,7 +617,11 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           ),
         ),
       ),
-      recover: runStartupPhase("orchestration-v2.recovery", providerRuntimeRecovery.recover),
+      // T3-CUSTOM(expbkt3): a session the hub moved meanwhile must not continue here.
+      recover: runStartupPhase(
+        "orchestration-v2.recovery",
+        withHubFence(orchestrator, providerRuntimeRecovery.recover),
+      ),
       recoverDelegatedTasks: runStartupPhase(
         "orchestration-v2.delegated-tasks.recover",
         orchestrator.recoverDelegatedTasks,
