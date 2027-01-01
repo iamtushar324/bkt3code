@@ -615,9 +615,11 @@ it.effect("takes only silence, not a wrong answer, for a runner that is down", (
       return makeRemoteRunner.pipe(
         Effect.flatMap((remote) => {
           const runner = remote(runnerId);
-          return of === "adopt"
-            ? Effect.flip(runner.adopt(adopted, null))
-            : Effect.flip(runner.status);
+          const asked =
+            of === "adopt"
+              ? Effect.asVoid(runner.adopt(adopted, null))
+              : Effect.asVoid(runner.status);
+          return Effect.flip(asked);
         }),
         Effect.map((error) => error.reason),
         // A link reports each of these the same way.
