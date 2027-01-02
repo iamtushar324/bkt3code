@@ -83,6 +83,9 @@ a person loses a project on the hub, remove them from that project on each runne
 On a hub, Auto is on for everybody. A person turns it off for their own browser under **Settings →
 Environments → Load balancing**, or chooses a machine for one session.
 
+Auto compares the machines that have the same git repository. When a person turned off **Settings →
+General → Project grouping**, the projects must also have the same name on each machine.
+
 To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link. It still
 asks the hub at each start which of its sessions moved.
 
