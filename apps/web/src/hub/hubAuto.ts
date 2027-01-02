@@ -16,20 +16,17 @@ import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import type { DraftSessionState } from "../composerDraftStore";
-import { isBkManagedPrimary } from "../fork/managedEnvironment";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { serverEnvironment } from "../state/server";
 import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
 
-/**
- * An app without a server of its own is never on a hub, and nothing asks for it. Our desktop
- * app always has one: the central server, also when the server on that computer is off.
- */
+/** An app without a server of its own is never on a hub, and nothing asks for it. */
 const onHubFrom = (answer: boolean | null) =>
-  isHostedStaticApp() || (isLocalEnvironmentDisabled() && !isBkManagedPrimary()) ? false : answer;
+  isHostedStaticApp() || isLocalEnvironmentDisabled() ? false : answer;
 
 /** Whether this app is served by a hub; null until the server said so. */
 export const useOnHub = () => onHubFrom(useAtomValue(isHubAtom));
@@ -140,19 +137,32 @@ export const useHubWeights = (
 /**
  * A draft can keep the machine Auto chose before, so nothing is compared when it is sent.
  * Answers false when that machine takes no new sessions any more. Says why it stays there when
- * files tie it. Null when there is nothing to say, or when the hub does not know the machine.
+ * files tie it. Null when there is nothing to say. A machine the hub does not know counts only
+ * with a weight of its own, as in `hubWeights`.
  */
 export const allowAttachedAutoChoice = (
   environmentId: EnvironmentId,
   hasFiles: boolean,
+  weights: Readonly<Record<string, number>>,
 ): Promise<boolean> | null => {
-  const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
-  const chosen = runners.find((runner) => runner.environmentId === environmentId);
-  if (chosen === undefined || (chosen.takesSessions && !hasFiles)) return null;
+  const overview = appAtomRegistry.get(hubOverviewAtom);
+  if (overview === null) return null;
+  const chosen = overview.runners.find((runner) => runner.environmentId === environmentId);
+  if (chosen === undefined) {
+    if ((weights[environmentId] ?? 0) > 0) return null;
+    const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+    return checkAttachedChoice({
+      label: config?.environment.label ?? environmentId,
+      takesSessions: false,
+    });
+  }
+  if (chosen.takesSessions && !hasFiles) return null;
   return checkAttachedChoice(chosen);
 };
 
-const checkAttachedChoice = async (chosen: HubOverview["runners"][number]): Promise<boolean> => {
+const checkAttachedChoice = async (
+  chosen: Pick<HubOverview["runners"][number], "label" | "takesSessions">,
+): Promise<boolean> => {
   const m = await getMessages();
   const label = chosen.label;
   if (chosen.takesSessions) {
