@@ -122,6 +122,7 @@ import { runMobileComposerTransition } from "./draftHeroTransition";
 // T3-CUSTOM(expbkt3): plan mode reads the environment's settings.
 import { useClientSettingsHydrated, useEnvironmentSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { waitForHubBeforeSend } from "../../hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import { environmentPresentations } from "../../state/presentation";
 import {
   approvalRedirectNotice,
@@ -2367,15 +2368,28 @@ export function useComposerSend(input: ComposerSendInput) {
     if (result) return onSendLatest(...args);
   };
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
+  // T3-CUSTOM(expbkt3): BEGIN - a restored Auto draft waits for the hub's first answer.
+  const sendWhenHubAnswered = async (...args: Parameters<typeof onSend>) => {
+    const hubAnswer =
+      draftId && !args[3] && !sendInFlightRef.current
+        ? waitForHubBeforeSend(useComposerDraftStore.getState().getDraftSession(draftId))
+        : null;
+    if (hubAnswer !== null) {
+      const { draftReady, sameRoute } = await waitBeforeSend(hubAnswer);
+      if (!draftReady || !sameRoute) return;
+    }
+    return sendWithEnvironmentRefreshLatest(...args);
+  };
+  // T3-CUSTOM(expbkt3): END
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
-    if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
+    if (workspaceDefault === null) return sendWhenHubAnswered(...args); // T3-CUSTOM(expbkt3)
     const { result, draftReady, sameRoute } = await waitBeforeSend(workspaceDefault);
     if (result === "moved") reportDraftChangedBeforeSend();
     if (result === false || result === "moved" || !draftReady || !sameRoute) return;
-    return sendWithEnvironmentRefreshLatest(...args);
+    return sendWhenHubAnswered(...args); // T3-CUSTOM(expbkt3)
   };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.

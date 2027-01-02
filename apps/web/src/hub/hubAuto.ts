@@ -1,12 +1,63 @@
 // T3-CUSTOM(expbkt3): what the hub adds to Auto: which runners take sessions, how many
 // sessions already run on each, and one line that says why Auto chose a machine.
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, HostResourcesSnapshot, HubOverview } from "@t3tools/contracts";
+import type {
+  ClientSettings,
+  EnvironmentId,
+  HostResourcesSnapshot,
+  HubOverview,
+} from "@t3tools/contracts";
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
+import type { DraftSessionState } from "../composerDraftStore";
+import { isHostedStaticApp } from "../hostedPairing";
+import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { hubOverviewAtom } from "./hubClient";
+import { hubOverviewAtom, isHubAtom } from "./hubClient";
+
+type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
+
+/** An app without a server of its own is never on a hub, and nothing asks for it. */
+const onHubFrom = (answer: boolean | null) =>
+  isHostedStaticApp() || isLocalEnvironmentDisabled() ? false : answer;
+
+/** Whether this app is served by a hub; null until the server said so. */
+export const useOnHub = () => onHubFrom(useAtomValue(isHubAtom));
+
+const HUB_ANSWER_MS = 5_000;
+
+/**
+ * A restored draft keeps the machine Auto chose before, which the hub can have switched off
+ * since. Its send waits for the hub's first answer. Null when there is nothing to wait for.
+ * Without an answer in time it goes on: the hub is down then, and the machine may still work.
+ */
+export const waitForHubBeforeSend = (
+  draft: Pick<DraftSessionState, "environmentSelection" | "loadBalancedEnvironmentId"> | null,
+): Promise<true> | null => {
+  if (draft?.loadBalancedEnvironmentId == null || draft.environmentSelection === "manual")
+    return null;
+  if (onHubFrom(appAtomRegistry.get(isHubAtom)) !== null) return null;
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      stop();
+      // After the render that this answer causes, so the send reads the new routing.
+      setTimeout(() => resolve(true), 0);
+    };
+    const timer = setTimeout(finish, HUB_ANSWER_MS);
+    const stop = appAtomRegistry.subscribe(isHubAtom, (answer) => {
+      if (answer !== null) finish();
+    });
+  });
+};
+
+/**
+ * On a hub, Auto is on until the person turns it off; elsewhere upstream's setting decides.
+ * It stays off until the server said which: the hub also knows which runners Auto may use.
+ */
+export const isAutoEnabled = (settings: AutoSettings, onHub: boolean | null) =>
+  onHub !== null && (onHub ? settings.hubAutoEnabled : settings.loadBalancingEnabled);
 
 /** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
 export const hubWeights = (
@@ -39,14 +90,18 @@ export const useHubWeights = (
 ) => hubWeights(useAtomValue(hubOverviewAtom), environmentIds, weights);
 
 /**
- * Files tie a draft to the machine Auto chose before, so nothing is compared when it is sent.
- * Says why that machine, or answers false when it takes no new sessions any more. Null when
- * the hub does not know the machine.
+ * A draft can keep the machine Auto chose before, so nothing is compared when it is sent.
+ * Answers false when that machine takes no new sessions any more. Says why it stays there when
+ * files tie it. Null when there is nothing to say, or when the hub does not know the machine.
  */
-export const allowAttachedAutoChoice = (environmentId: EnvironmentId): Promise<boolean> | null => {
+export const allowAttachedAutoChoice = (
+  environmentId: EnvironmentId,
+  hasFiles: boolean,
+): Promise<boolean> | null => {
   const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
   const chosen = runners.find((runner) => runner.environmentId === environmentId);
-  return chosen === undefined ? null : checkAttachedChoice(chosen);
+  if (chosen === undefined || (chosen.takesSessions && !hasFiles)) return null;
+  return checkAttachedChoice(chosen);
 };
 
 const checkAttachedChoice = async (chosen: HubOverview["runners"][number]): Promise<boolean> => {

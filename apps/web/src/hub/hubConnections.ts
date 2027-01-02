@@ -20,7 +20,13 @@ import { FetchHttpClient } from "effect/http";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readTeamClerkToken } from "../state/teamIdentityToken";
-import { hubOverviewAtom, isHubRequestError, pairHubRunner, readHubOverview } from "./hubClient";
+import {
+  hubOverviewAtom,
+  isHubAtom,
+  isHubRequestError,
+  pairHubRunner,
+  readHubOverview,
+} from "./hubClient";
 import { HUB_RUNNERS_STORAGE_KEY, onHubSignOut } from "./hubSignOut";
 
 const REFRESH_MS = 30_000;
@@ -117,6 +123,7 @@ const resetTab = () => {
   state = null;
   registrations = [];
   appAtomRegistry.set(hubOverviewAtom, null);
+  appAtomRegistry.set(isHubAtom, null);
 };
 
 /** Forgets every session of this person on the runners: they signed out. */
@@ -214,6 +221,7 @@ const savedByHand = async () => {
 const applyOverview = async (overview: HubOverview): Promise<boolean> => {
   const before = signOuts;
   if (!overview.enabled) {
+    appAtomRegistry.set(isHubAtom, false);
     appAtomRegistry.set(hubOverviewAtom, null);
     if (loadState().runners.length > 0) setState(EMPTY);
     return true;
@@ -240,6 +248,7 @@ const applyOverview = async (overview: HubOverview): Promise<boolean> => {
   setState({ userId: overview.userId, runners: own });
   confirmed = true;
   appAtomRegistry.set(hubOverviewAtom, overview);
+  appAtomRegistry.set(isHubAtom, true);
   // Clerk loads after the app; without its token a runner would refuse the person.
   if (overview.userId !== null && (await readTeamClerkToken()) === null) return false;
   const runners = await Promise.all(
@@ -269,7 +278,10 @@ export const refreshHub = () => {
     .then((overview) => (signOuts === before ? applyOverview(overview) : true))
     .catch((error: unknown) => {
       if (isSignedOut(error)) clearHubRunners();
-      else console.warn("The hub did not answer", error);
+      // A server from before the hub.
+      else if (isHubRequestError(error) && error.status === 404) {
+        appAtomRegistry.set(isHubAtom, false);
+      } else console.warn("The hub did not answer", error);
       return true;
     })
     .then((ready) => {

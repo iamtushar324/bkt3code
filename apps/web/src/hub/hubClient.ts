@@ -23,6 +23,9 @@ import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary/target
 /** The last answer of the hub; null until it answered, or when this server is not a hub. */
 export const hubOverviewAtom = Atom.make<HubOverview | null>(null).pipe(Atom.keepAlive);
 
+/** Whether this server is a hub; null until it said so. */
+export const isHubAtom = Atom.make<boolean | null>(null).pipe(Atom.keepAlive);
+
 export class HubRequestError extends Schema.TaggedError<HubRequestError>()("HubRequestError", {
   message: Schema.String,
   status: Schema.Number,

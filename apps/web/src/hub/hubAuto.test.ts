@@ -3,8 +3,13 @@ import { EnvironmentId, type HubOverview, type HubRunner } from "@t3tools/contra
 import { expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { allowAttachedAutoChoice, hubWeights } from "./hubAuto";
-import { hubOverviewAtom } from "./hubClient";
+import {
+  allowAttachedAutoChoice,
+  hubWeights,
+  isAutoEnabled,
+  waitForHubBeforeSend,
+} from "./hubAuto";
+import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
   environmentId: EnvironmentId.make(id),
@@ -48,10 +53,40 @@ it("does not send a draft with files to a runner that was switched off", async (
     runners: [runner("off", { takesSessions: false }), runner("on", {})],
   });
   try {
-    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"))).toBe(false);
-    expect(await allowAttachedAutoChoice(EnvironmentId.make("on"))).toBe(true);
-    expect(allowAttachedAutoChoice(EnvironmentId.make("not-in-the-hub"))).toBeNull();
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"), true)).toBe(false);
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("on"), true)).toBe(true);
+    expect(allowAttachedAutoChoice(EnvironmentId.make("not-in-the-hub"), true)).toBeNull();
+    // No other machine is connected yet, so the draft stays without files too.
+    expect(await allowAttachedAutoChoice(EnvironmentId.make("off"), false)).toBe(false);
+    expect(allowAttachedAutoChoice(EnvironmentId.make("on"), false)).toBeNull();
   } finally {
     appAtomRegistry.set(hubOverviewAtom, null);
+  }
+});
+
+it("waits for the server before it uses Auto, then reads the switch of that kind of server", () => {
+  const readings = (hubAutoEnabled: boolean, loadBalancingEnabled: boolean) =>
+    [null, true, false].map((onHub) =>
+      isAutoEnabled({ hubAutoEnabled, loadBalancingEnabled }, onHub),
+    );
+  expect(readings(true, true)).toEqual([false, true, true]);
+  expect(readings(true, false)).toEqual([false, true, false]);
+  expect(readings(false, true)).toEqual([false, false, true]);
+});
+
+it("holds the send of a restored Auto draft until the server said whether it is a hub", async () => {
+  const restored = {
+    environmentSelection: "auto",
+    loadBalancedEnvironmentId: EnvironmentId.make("off"),
+  } as const;
+  expect(waitForHubBeforeSend({ ...restored, environmentSelection: "manual" })).toBeNull();
+  const held = waitForHubBeforeSend(restored);
+  expect(held).not.toBeNull();
+  appAtomRegistry.set(isHubAtom, true);
+  try {
+    await expect(held).resolves.toBe(true);
+    expect(waitForHubBeforeSend(restored)).toBeNull();
+  } finally {
+    appAtomRegistry.set(isHubAtom, null);
   }
 });

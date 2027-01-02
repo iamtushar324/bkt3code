@@ -515,6 +515,7 @@ import {
 import { useDraftHeroLayoutTransition } from "./chat/useDraftHeroLayoutTransition";
 import { useLocalDispatchState } from "./chat/useLocalDispatchState";
 import { draftFanoutSelectionsAtom, draftSendState } from "./chat/chatViewSend";
+import { isAutoEnabled, useOnHub } from "../hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import {
   isCompactCommandMessage,
   type LocalThreadErrorEntry,
@@ -1719,8 +1720,9 @@ export default function ChatView(props: ChatViewProps) {
   const canChangeEnvironment =
     hasMultipleEnvironments && !machineLocked && draftId !== null && !draftThread?.promotedTo;
 
+  const onHub = useOnHub(); // T3-CUSTOM(expbkt3)
   const loadBalancingSettings = useClientSettings((settings) => ({
-    loadBalancingEnabled: settings.loadBalancingEnabled,
+    loadBalancingEnabled: isAutoEnabled(settings, onHub), // T3-CUSTOM(expbkt3)
     loadBalancingWeights: settings.loadBalancingWeights,
   }));
   const canAutoBalanceDraft = Boolean(

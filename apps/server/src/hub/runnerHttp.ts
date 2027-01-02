@@ -1,6 +1,5 @@
-// T3-CUSTOM(expbkt3): what a runner serves to the hub. Only a full-access link session an
-// operator approved is admitted: it can already run agents here, so reading and adding
-// sessions adds no power.
+// T3-CUSTOM(expbkt3): what a runner serves to the hub. Only a full-access link session that
+// an operator or an organization admin approved is admitted: it can already run agents here.
 import {
   HUB_RUNNER_ROUTE,
   HubAdoptResult,
@@ -11,6 +10,7 @@ import {
   HubRunnerStatus,
   HubThreadExport,
   ThreadId,
+  UserId,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as DateTime from "effect/DateTime";
@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
+import { ClerkDirectory } from "../auth/ClerkDirectory.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -35,11 +36,25 @@ const NO_STORE = { "cache-control": "no-store" };
 const refusal = (status: number, error: string) =>
   HttpServerResponse.jsonUnsafe({ error }, { status, headers: NO_STORE });
 
+/**
+ * Whether this link may act as the hub, which reads the sessions of every person. An admin's
+ * own sign-in and the codes it creates never carry `access:write`, so the role counts too.
+ * It is read on each request from the cached member list, so a role change takes some minutes.
+ */
+export const mayActAsHub = Effect.fn("hub.mayActAsHub")(function* (
+  client: Pick<EnvironmentAuth.McpClientSession, "access" | "operator" | "peerLink" | "userId">,
+) {
+  if (!client.peerLink || client.access !== "full-access") return false;
+  if (client.userId === null || client.operator) return true;
+  const directory = yield* ClerkDirectory;
+  return yield* directory.isOrgAdmin(UserId.make(client.userId));
+});
+
 const admitHub = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const forbidden = new HubError({
     reason: "forbidden",
-    message: "Only a full-access link of the hub may use this.",
+    message: "Only a full-access link that an administrator approved may use this.",
   });
   if (request.headers.origin !== undefined) return yield* forbidden;
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -48,8 +63,7 @@ const admitHub = Effect.gen(function* () {
   const client = yield* auth
     .authenticateMcpClient(request)
     .pipe(Effect.mapError(hubFailure("The link was not accepted.", "forbidden")));
-  if (!client.peerLink || client.access !== "full-access") return yield* forbidden;
-  if (client.userId !== null && !client.operator) return yield* forbidden;
+  if (!(yield* mayActAsHub(client))) return yield* forbidden;
   return { request, linkExpiresAt: client.linkExpiresAt };
 });
 
