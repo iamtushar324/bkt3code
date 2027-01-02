@@ -19,7 +19,8 @@ import {
   resolveRuntimeModeOptions,
   runtimeModeDenial,
 } from "./runtimeModeConfig";
-import { isLocalEnvironmentDisabled } from "../../localEnvironment";
+// T3-CUSTOM(expbkt3): our desktop app's primary is the central server, not this computer.
+import { isLocalServerSwitchedOff, isPrimaryOnOtherComputer } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -3735,7 +3736,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const resolveFolderTarget = (trustSavedLoopback = true) =>
     folderDropTarget({
       trustSavedLoopback,
-      localEnvironmentDisabled: isLocalEnvironmentDisabled(),
+      localEnvironmentDisabled: isPrimaryOnOtherComputer(), // T3-CUSTOM(expbkt3)
       environmentId,
       primaryEnvironmentId,
       hostEnvironmentId: readHostEnvironmentId(),
@@ -4018,7 +4019,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const addComposerFoldersStable = useStableCallback(addComposerFolders);
 
   // A synchronous IPC read on desktop; the setting only changes with a restart, so read it once.
-  const [localEnvironmentDisabledAtMount] = useState(isLocalEnvironmentDisabled);
+  const [localEnvironmentDisabledAtMount] = useState(isLocalServerSwitchedOff); // T3-CUSTOM(expbkt3)
   const preparedConnection = usePreparedConnection(environmentId);
   const pickFolder = window.desktopBridge?.pickFolder;
   // The picker returns a path on this computer, so it is offered under the same rule as dropped
@@ -4027,7 +4028,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pickFolder !== undefined &&
     !localEnvironmentDisabledAtMount &&
     folderDropTarget({
-      localEnvironmentDisabled: localEnvironmentDisabledAtMount,
+      localEnvironmentDisabled: isPrimaryOnOtherComputer(), // T3-CUSTOM(expbkt3)
       environmentId,
       primaryEnvironmentId,
       connection: Option.getOrNull(preparedConnection),

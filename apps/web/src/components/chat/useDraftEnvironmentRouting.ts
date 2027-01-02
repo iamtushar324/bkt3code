@@ -249,7 +249,11 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       originalDraft.loadBalancedEnvironmentId != null &&
       originalDraft.environmentSelection !== "manual" &&
       !shouldBalance
-        ? allowAttachedAutoChoice(originalDraft.environmentId, automaticEnvironment)
+        ? allowAttachedAutoChoice(
+            originalDraft.environmentId,
+            automaticEnvironment,
+            loadBalancingSettings.loadBalancingWeights,
+          )
         : null;
     // T3-CUSTOM(expbkt3): END
     if (

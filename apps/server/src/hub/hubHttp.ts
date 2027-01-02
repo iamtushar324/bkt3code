@@ -207,11 +207,12 @@ const pairRoute = HttpRouter.add(
     Effect.gen(function* () {
       const { actor, session } = yield* signedIn(AuthOrchestrationOperateScope);
       const api = yield* hubApi;
-      const { environmentId } = yield* body(HubPairInput);
+      const { environmentId, hubNamesPerson = false } = yield* body(HubPairInput);
       return yield* answerPair(
         yield* api.pair(actor, environmentId, {
           sessionId: session.sessionId,
           scopes: session.scopes,
+          hubNamesPerson,
         }),
       );
     }),

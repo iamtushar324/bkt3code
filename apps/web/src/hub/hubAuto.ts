@@ -19,6 +19,7 @@ import type { DraftSessionState } from "../composerDraftStore";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { serverEnvironment } from "../state/server";
 import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
@@ -84,7 +85,11 @@ export const machineGroupKey = (
       ])
     : deriveLogicalProjectKeyFromSettings(project, settings);
 
-/** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
+/**
+ * Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest.
+ * A machine the hub does not know, such as the person's own computer, counts only when they
+ * gave it a weight: an idle laptop would win each time, and then sleep.
+ */
 export const hubWeights = (
   overview: HubOverview | null,
   environmentIds: ReadonlyArray<EnvironmentId>,
@@ -94,13 +99,28 @@ export const hubWeights = (
   const adjusted: Record<string, number> = { ...weights };
   for (const environmentId of environmentIds) {
     const runner = overview.runners.find((item) => item.environmentId === environmentId);
-    if (runner === undefined) continue;
+    if (runner === undefined) {
+      adjusted[environmentId] ??= 0;
+      continue;
+    }
     const cores = Math.max(1, runner.resources?.cpuCount ?? 1);
     adjusted[environmentId] = runner.takesSessions
       ? (weights[environmentId] ?? 50) / (1 + runner.activeSessions / cores)
       : 0;
   }
   return adjusted;
+};
+
+/** The person's own weights as Settings shows them: a machine the hub does not know starts at zero. */
+export const useShownWeights = (
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  weights: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> => {
+  const overview = useAtomValue(hubOverviewAtom);
+  if (overview === null) return weights;
+  const known = new Set(overview.runners.map((runner) => runner.environmentId));
+  const unknown = environmentIds.filter((environmentId) => !known.has(environmentId));
+  return { ...Object.fromEntries(unknown.map((environmentId) => [environmentId, 0])), ...weights };
 };
 
 /** The same at the moment of sending, for the machines that are compared then. */
@@ -117,19 +137,32 @@ export const useHubWeights = (
 /**
  * A draft can keep the machine Auto chose before, so nothing is compared when it is sent.
  * Answers false when that machine takes no new sessions any more. Says why it stays there when
- * files tie it. Null when there is nothing to say, or when the hub does not know the machine.
+ * files tie it. Null when there is nothing to say. A machine the hub does not know counts only
+ * with a weight of its own, as in `hubWeights`.
  */
 export const allowAttachedAutoChoice = (
   environmentId: EnvironmentId,
   hasFiles: boolean,
+  weights: Readonly<Record<string, number>>,
 ): Promise<boolean> | null => {
-  const runners = appAtomRegistry.get(hubOverviewAtom)?.runners ?? [];
-  const chosen = runners.find((runner) => runner.environmentId === environmentId);
-  if (chosen === undefined || (chosen.takesSessions && !hasFiles)) return null;
+  const overview = appAtomRegistry.get(hubOverviewAtom);
+  if (overview === null) return null;
+  const chosen = overview.runners.find((runner) => runner.environmentId === environmentId);
+  if (chosen === undefined) {
+    if ((weights[environmentId] ?? 0) > 0) return null;
+    const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+    return checkAttachedChoice({
+      label: config?.environment.label ?? environmentId,
+      takesSessions: false,
+    });
+  }
+  if (chosen.takesSessions && !hasFiles) return null;
   return checkAttachedChoice(chosen);
 };
 
-const checkAttachedChoice = async (chosen: HubOverview["runners"][number]): Promise<boolean> => {
+const checkAttachedChoice = async (
+  chosen: Pick<HubOverview["runners"][number], "label" | "takesSessions">,
+): Promise<boolean> => {
   const m = await getMessages();
   const label = chosen.label;
   if (chosen.takesSessions) {
