@@ -42,6 +42,8 @@ export interface NewThreadProjectOption {
   readonly defaultHost: NewThreadProjectHost;
   /** True when the picker should ask which host before starting the thread. */
   readonly requiresHostChoice: boolean;
+  /** True when Auto picks the machine, so nobody is asked. */
+  readonly isAuto: boolean;
   readonly containsActiveProject: boolean;
 }
 
@@ -71,7 +73,10 @@ export function buildNewThreadProjectOptions(input: {
   readonly activeProject: Project | null;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
+  /** The key Auto groups a project's machines by; null while Auto is off. */
+  readonly autoGroupKey: ((project: Project) => string) | null;
 }): readonly NewThreadProjectOption[] {
+  const { autoGroupKey } = input;
   const buckets = new Map<string, { title: string; projects: Project[] }>();
 
   for (const project of input.projects) {
@@ -114,16 +119,28 @@ export function buildNewThreadProjectOptions(input: {
           String(left.project.id).localeCompare(String(right.project.id)),
       );
 
-    // Non-null: every bucket was created from at least one project.
+    // Auto compares machines, so two checkouts on one machine or two repositories that only share
+    // a name are still a question for the operator.
+    const isAuto =
+      autoGroupKey !== null &&
+      hosts.length > 1 &&
+      new Set(hosts.map((host) => host.environmentId)).size === hosts.length &&
+      new Set(hosts.map((host) => autoGroupKey(host.project))).size === 1;
+
+    // Non-null: every bucket was created from at least one project. Auto starts from the primary
+    // host: the active project can be on a machine that is down.
     const defaultHost =
-      hosts.find((host) => host.isActive) ?? hosts.find((host) => host.isPrimary) ?? hosts[0]!;
+      (isAuto ? undefined : hosts.find((host) => host.isActive)) ??
+      hosts.find((host) => host.isPrimary) ??
+      hosts[0]!;
 
     return {
       key,
       title: bucket.title,
       hosts,
       defaultHost,
-      requiresHostChoice: hosts.length > 1,
+      requiresHostChoice: hosts.length > 1 && !isAuto,
+      isAuto,
       containsActiveProject: hosts.some((host) => host.isActive),
     };
   });

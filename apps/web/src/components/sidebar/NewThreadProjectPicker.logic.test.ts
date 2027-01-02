@@ -36,12 +36,14 @@ function build(
   projects: ReadonlyArray<Project>,
   activeProject: Project | null = null,
   primaryEnvironmentId: EnvironmentId | null = localEnvironmentId,
+  autoGroupKey: ((project: Project) => string) | null = null,
 ) {
   return buildNewThreadProjectOptions({
     projects,
     activeProject,
     primaryEnvironmentId,
     resolveEnvironmentLabel: (environmentId) => labels[environmentId] ?? null,
+    autoGroupKey,
   });
 }
 
@@ -56,6 +58,26 @@ describe("buildNewThreadProjectOptions", () => {
     expect(options[0]!.title).toBe("bks");
     expect(options[0]!.requiresHostChoice).toBe(true);
     expect(options[0]!.hosts.map((host) => host.label)).toEqual(["dev-server-1", "tushar-mbp"]);
+  });
+
+  it("leaves the host to Auto only when Auto can compare the same project on each machine", () => {
+    const onRunner = makeProject("bks-remote", { title: "bks", environment: remoteEnvironmentId });
+    const onHub = makeProject("bks-local", { title: "bks" });
+    const secondCheckout = makeProject("bks-second", { title: "bks", workspaceRoot: "/work/bks" });
+    const sameRepository = () => "repository";
+
+    const auto = build([onRunner, onHub], onRunner, localEnvironmentId, sameRepository)[0]!;
+    expect(auto.requiresHostChoice).toBe(false);
+    expect(auto.isAuto).toBe(true);
+    // The runner of the open session can be down; the hub is not.
+    expect(auto.defaultHost.project.id).toBe("bks-local");
+
+    for (const asked of [
+      build([onRunner, onHub], null, localEnvironmentId, (project) => project.id),
+      build([onHub, secondCheckout], null, localEnvironmentId, sameRepository),
+    ]) {
+      expect(asked[0]!.requiresHostChoice).toBe(true);
+    }
   });
 
   it("does not ask for a host when the nickname resolves to one place", () => {
@@ -116,6 +138,7 @@ describe("buildNewThreadProjectOptions", () => {
       activeProject: null,
       primaryEnvironmentId: localEnvironmentId,
       resolveEnvironmentLabel: () => null,
+      autoGroupKey: null,
     });
 
     expect(options[0]!.defaultHost.label).toBe("This device");
