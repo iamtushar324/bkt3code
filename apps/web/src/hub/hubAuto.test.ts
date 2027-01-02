@@ -1,5 +1,12 @@
 // T3-CUSTOM(expbkt3)
-import { EnvironmentId, type HubOverview, type HubRunner } from "@t3tools/contracts";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  EnvironmentId,
+  type HubOverview,
+  type HubRunner,
+  ProjectId,
+  type SidebarProjectGroupingMode,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -7,6 +14,7 @@ import {
   allowAttachedAutoChoice,
   hubWeights,
   isAutoEnabled,
+  machineGroupKey,
   waitForHubBeforeSend,
 } from "./hubAuto";
 import { hubOverviewAtom, isHubAtom } from "./hubClient";
@@ -89,4 +97,40 @@ it("holds the send of a restored Auto draft until the server said whether it is 
   } finally {
     appAtomRegistry.set(isHubAtom, null);
   }
+});
+
+it("knows a project on each runner of a hub when project grouping is off", () => {
+  const checkout = (machine: string, workspaceRoot: string, title = "tlb") =>
+    ({
+      id: ProjectId.make(workspaceRoot),
+      environmentId: EnvironmentId.make(machine),
+      title,
+      workspaceRoot,
+      repositoryIdentity: {
+        canonicalKey: "github.com/example/bridge",
+        locator: { source: "git-remote", remoteName: "origin", remoteUrl: "" },
+        rootPath: workspaceRoot,
+      },
+    }) as unknown as EnvironmentProject;
+  const onHubMachine = checkout("hub", "/repos/bridge");
+  const onRunner = checkout("runner", "/runner/repos/bridge", "TLB");
+  const otherName = checkout("hub", "/work/bridge", "experiment");
+  const isSame = (
+    left: EnvironmentProject,
+    right: EnvironmentProject,
+    onHub: boolean,
+    overrides: Record<string, SidebarProjectGroupingMode> = {},
+  ) => {
+    const settings = {
+      sidebarProjectGroupingMode: "separate",
+      sidebarProjectGroupingOverrides: overrides,
+    } as const;
+    return machineGroupKey(left, settings, onHub) === machineGroupKey(right, settings, onHub);
+  };
+  expect(isSame(onHubMachine, onRunner, true)).toBe(true);
+  expect(isSame(onHubMachine, otherName, true)).toBe(false);
+  expect(isSame(onHubMachine, onRunner, true, { "runner:/runner/repos/bridge": "separate" })).toBe(
+    false,
+  );
+  expect(isSame(onHubMachine, onRunner, false)).toBe(false);
 });

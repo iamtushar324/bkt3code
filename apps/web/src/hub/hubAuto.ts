@@ -1,6 +1,11 @@
 // T3-CUSTOM(expbkt3): what the hub adds to Auto: which runners take sessions, how many
 // sessions already run on each, and one line that says why Auto chose a machine.
 import { useAtomValue } from "@effect/atom-react";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  type ProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
   ClientSettings,
   EnvironmentId,
@@ -58,6 +63,26 @@ export const waitForHubBeforeSend = (
  */
 export const isAutoEnabled = (settings: AutoSettings, onHub: boolean | null) =>
   onHub !== null && (onHub ? settings.hubAutoEnabled : settings.loadBalancingEnabled);
+
+/**
+ * Which projects are the same one on different machines. "Project grouping" off keeps checkouts
+ * apart in the sidebar, but a hub must still know a project on each runner, so there the same
+ * repository with the same name counts. A rule set for one checkout stays in force.
+ */
+export const machineGroupKey = (
+  project: EnvironmentProject,
+  settings: ProjectGroupingSettings,
+  onHub: boolean | null,
+): string =>
+  onHub && settings.sidebarProjectGroupingMode === "separate"
+    ? JSON.stringify([
+        deriveLogicalProjectKeyFromSettings(project, {
+          ...settings,
+          sidebarProjectGroupingMode: "repository_path",
+        }),
+        project.title.trim().toLowerCase(),
+      ])
+    : deriveLogicalProjectKeyFromSettings(project, settings);
 
 /** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
 export const hubWeights = (

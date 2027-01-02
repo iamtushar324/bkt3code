@@ -8,10 +8,9 @@ import {
 } from "@t3tools/contracts";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+// T3-CUSTOM(expbkt3): a hub matches a project on each runner by its own rule.
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { machineGroupKey, useOnHub } from "../hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import { useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
@@ -24,6 +23,7 @@ export function useLogicalProjectEnvironments(
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const onHub = useOnHub(); // T3-CUSTOM(expbkt3)
 
   if (!activeProject) return [];
   const environmentById = new Map(
@@ -59,11 +59,13 @@ export function useLogicalProjectEnvironments(
       pushEnvironment(environment.environmentId, scratchProject?.id ?? null);
     }
   } else {
-    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
+    // T3-CUSTOM(expbkt3)
+    const logicalKey = machineGroupKey(activeProject, projectGroupingSettings, onHub);
     const seen = new Set<string>();
     for (const p of allProjects) {
       if (seen.has(p.environmentId)) continue;
-      if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) continue;
+      // T3-CUSTOM(expbkt3)
+      if (machineGroupKey(p, projectGroupingSettings, onHub) !== logicalKey) continue;
       seen.add(p.environmentId);
       pushEnvironment(p.environmentId, p.id);
     }

@@ -7,16 +7,13 @@
  * when the chosen nickname really does resolve to more than one place and Auto
  * does not pick the machine.
  */
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ChevronLeftIcon, ChevronRightIcon, FolderPlusIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import { isAutoEnabled, useOnHub } from "../../hub/hubAuto";
+import { isAutoEnabled, machineGroupKey, useOnHub } from "../../hub/hubAuto";
 import { cn } from "~/lib/utils";
 import type { Project } from "../../types";
 import type { ResolvedEnvironmentAppearance } from "../../state/environmentAppearance";
@@ -75,13 +72,14 @@ export function NewThreadProjectPicker({
         primaryEnvironmentId,
         resolveEnvironmentLabel,
         autoGroupKey: isAutoOn
-          ? (project) => deriveLogicalProjectKeyFromSettings(project, groupingSettings)
+          ? (project) => machineGroupKey(project, groupingSettings, onHub)
           : null,
       }),
     [
       activeProject,
       groupingSettings,
       isAutoOn,
+      onHub,
       primaryEnvironmentId,
       projects,
       resolveEnvironmentLabel,
