@@ -3,7 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { isLocalEnvironmentDisabled } from "../../localEnvironment";
+import { isLocalServerSwitchedOff } from "../../localEnvironment"; // T3-CUSTOM(expbkt3)
 import {
   AlertDialog,
   AlertDialogClose,
@@ -25,7 +25,7 @@ export function LocalEnvironmentSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const setEnabled = window.desktopBridge?.setLocalEnvironmentEnabled;
-  const [enabled] = useState(() => !isLocalEnvironmentDisabled());
+  const [enabled] = useState(() => !isLocalServerSwitchedOff()); // T3-CUSTOM(expbkt3)
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
