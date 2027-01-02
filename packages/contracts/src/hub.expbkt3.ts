@@ -3,6 +3,7 @@
 // runner's session elsewhere. Runners run the same build. See docs/operations/hub.md.
 import * as Schema from "effect/Schema";
 
+import { AuthEnvironmentScope } from "./auth.ts";
 import { EnvironmentId, ProjectId, ThreadId, UserId } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestratorMcpImportedMessage } from "./orchestratorMcp.ts";
@@ -122,6 +123,15 @@ export const HubGrantInput = Schema.Struct({
 });
 export type HubGrantInput = typeof HubGrantInput.Type;
 
+/** A person the hub already signed in, for a client that has no Clerk token to show a runner. */
+export const HubSignInInput = Schema.Struct({
+  userId: UserId,
+  scopes: Schema.Array(AuthEnvironmentScope),
+});
+export type HubSignInInput = typeof HubSignInInput.Type;
+export const HubSignInResult = Schema.Struct({ credential: Schema.String });
+export type HubSignInResult = typeof HubSignInResult.Type;
+
 export const HubRunner = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
@@ -208,7 +218,11 @@ export const HubRunnerUpdateInput = Schema.Struct({
 });
 export type HubRunnerUpdateInput = typeof HubRunnerUpdateInput.Type;
 
-export const HubPairInput = Schema.Struct({ environmentId: EnvironmentId });
+export const HubPairInput = Schema.Struct({
+  environmentId: EnvironmentId,
+  /** The client has no Clerk token, so the hub names the person to the runner. */
+  hubNamesPerson: Schema.optionalKey(Schema.Boolean),
+});
 export type HubPairInput = typeof HubPairInput.Type;
 
 /** A one-time credential for a client to connect to a runner as its own user. */

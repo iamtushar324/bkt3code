@@ -3,6 +3,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
+  AuthSessionId,
   EnvironmentId,
   EnvironmentUserId,
   type HubAdoptInput,
@@ -29,8 +30,10 @@ import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 
 import { ClerkDirectory } from "../auth/ClerkDirectory.ts";
+import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as HandoffGit from "../peer/handoff/HandoffGit.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makeHub } from "./Hub.ts";
 import { HubError } from "./HubError.ts";
@@ -39,7 +42,7 @@ import * as HubStore from "./HubStore.ts";
 import { copyRunner, hashToken } from "./HubSync.ts";
 import { markMovedThreads, stopMovedThread } from "./movedThreads.ts";
 import { makeRemoteRunner } from "./RemoteRunner.ts";
-import { mayActAsHub } from "./runnerHttp.ts";
+import { mayActAsHub, signInForHub } from "./runnerHttp.ts";
 import { packAdopt, unpackAdopt } from "./runnerWire.ts";
 import { applyFiles, packFiles } from "./sessionFiles.ts";
 
@@ -126,6 +129,7 @@ const git = (cwd: string, args: ReadonlyArray<string>) =>
 const server = {
   here: { environmentId: hubId, label: "Hub" },
   requestPairing: () => Effect.die("not used"),
+  signInAt: () => () => Effect.die("not used"),
 };
 
 const copyOnce = Effect.fn("test.copyOnce")(function* () {
@@ -710,4 +714,57 @@ it.effect("admits a link only when its approver is an operator or an organizatio
       isOrgAdmin: (userId: UserId) => Effect.succeed(userId === "user-admin"),
     } as never),
   ),
+);
+
+it.effect("names a person without a Clerk token to a runner that asks people to sign in", () =>
+  Effect.gen(function* () {
+    const store = yield* HubStore.HubStore;
+    yield* store.addRunner(runnerId, "Runner");
+    yield* store.runnerAnswered(runnerId, status);
+    const named: Array<unknown> = [];
+    const hub = yield* makeHub({
+      ...server,
+      local: runner({}),
+      remote: () => runner({}),
+      signInAt: () => (input) => {
+        named.push(input);
+        return Effect.succeed({
+          credential: "code",
+          urls: ["http://10.0.0.1:1", "https://runner.example.com"],
+        });
+      },
+    });
+    const paired = yield* hub.pair({ userId: owner, canManage: false }, runnerId, {
+      sessionId: AuthSessionId.make("session-1"),
+      scopes: ["orchestration:read"],
+      hubNamesPerson: true,
+    });
+    assert.deepStrictEqual(named, [{ userId: owner, scopes: ["orchestration:read"] }]);
+    assert.strictEqual(paired.httpBaseUrl, "https://runner.example.com");
+  }).pipe(Effect.provide(layerTest), Effect.scoped),
+);
+
+it.effect("signs in only a member of the runner's own organization, with no extra access", () =>
+  Effect.gen(function* () {
+    const issued: Array<unknown> = [];
+    const signIn = (userId: string) =>
+      signInForHub({
+        userId: UserId.make(userId),
+        scopes: ["orchestration:read", "access:write"],
+      }).pipe(
+        Effect.provideService(ClerkDirectory, {
+          listOrgMembers: () => Effect.succeed([{ id: owner }]),
+        } as never),
+        Effect.provideService(ServerSettingsService, {} as never),
+        Effect.provideService(EnvironmentAuth, {
+          createPairingLink: (input: { readonly scopes: unknown; readonly subject: unknown }) => {
+            issued.push([input.subject, input.scopes]);
+            return Effect.succeed({ credential: "code" });
+          },
+        } as never),
+      );
+    assert.strictEqual((yield* Effect.flip(signIn("user-stranger"))).reason, "forbidden");
+    assert.deepStrictEqual(yield* signIn(owner), { credential: "code" });
+    assert.deepStrictEqual(issued, [[`clerk:${owner}`, ["orchestration:read"]]]);
+  }),
 );

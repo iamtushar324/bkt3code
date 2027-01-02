@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 
+import { isBkManagedPrimary } from "../fork/managedEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readTeamClerkToken } from "../state/teamIdentityToken";
 import {
@@ -158,7 +159,11 @@ const sessionHolds = (runner: StoredRunner) =>
 
 const pair = async (runner: HubRunner): Promise<StoredRunner> => {
   const identityToken = await readTeamClerkToken();
-  const pairing = await pairHubRunner(runner.environmentId);
+  const pairing = await pairHubRunner({
+    environmentId: runner.environmentId,
+    // The desktop app signs in with a device key and never has a Clerk token.
+    ...(identityToken === null && isBkManagedPrimary() ? { hubNamesPerson: true } : {}),
+  });
   const session = await Effect.runPromise(
     bootstrapRemoteBearerSession({
       httpBaseUrl: pairing.httpBaseUrl,
@@ -250,7 +255,8 @@ const applyOverview = async (overview: HubOverview): Promise<boolean> => {
   appAtomRegistry.set(hubOverviewAtom, overview);
   appAtomRegistry.set(isHubAtom, true);
   // Clerk loads after the app; without its token a runner would refuse the person.
-  if (overview.userId !== null && (await readTeamClerkToken()) === null) return false;
+  if (overview.userId !== null && !isBkManagedPrimary() && (await readTeamClerkToken()) === null)
+    return false;
   const runners = await Promise.all(
     linked.map((runner) =>
       connectRunner(

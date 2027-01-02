@@ -6,6 +6,8 @@ import {
   HubChanges,
   type HubEnrollment,
   HubRunnerStatus,
+  type HubSignInInput,
+  HubSignInResult,
   HubThreadExport,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -46,6 +48,13 @@ const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.S
 
 export interface RemoteRunner extends HubRunnerApi {
   readonly enroll: (input: HubEnrollment) => Effect.Effect<void, HubError>;
+  /** A one-time credential that signs this person in there, and where to use it. */
+  readonly signIn: (
+    input: HubSignInInput,
+  ) => Effect.Effect<
+    { readonly credential: string; readonly urls: ReadonlyArray<string> },
+    HubError
+  >;
 }
 
 /** Each call resolves the link again, so a runner that came back at another address answers. */
@@ -166,14 +175,15 @@ export const makeRemoteRunner = Effect.gen(function* () {
       call((url) => HttpClientRequest.get(`${url}/${path}`), READ_TIMEOUT).pipe(
         Effect.flatMap(read(schema)),
       );
-    const post = (path: string, value: unknown) =>
+    const send = (path: string, value: unknown) =>
       call(
         (url) =>
           HttpClientRequest.post(`${url}/${path}`).pipe(
             HttpClientRequest.setBody(HttpBody.text(JSON.stringify(value), "application/json")),
           ),
         READ_TIMEOUT,
-      ).pipe(Effect.asVoid);
+      );
+    const post = (path: string, value: unknown) => send(path, value).pipe(Effect.asVoid);
 
     return {
       status: get("status", HubRunnerStatus).pipe(
@@ -221,6 +231,13 @@ export const makeRemoteRunner = Effect.gen(function* () {
       fence: (moved) => post("fence", { moved }),
       grant: (input) => post("grant", input),
       enroll: (input) => post("enroll", input),
+      signIn: Effect.fn("RemoteRunner.signIn")(function* (input) {
+        const urls = yield* linkedUrls(environmentId);
+        const { credential } = yield* send("sign-in", input).pipe(
+          Effect.flatMap(read(HubSignInResult)),
+        );
+        return { credential, urls };
+      }),
     };
   };
 });

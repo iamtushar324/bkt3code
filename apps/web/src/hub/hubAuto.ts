@@ -16,6 +16,7 @@ import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import type { DraftSessionState } from "../composerDraftStore";
+import { isBkManagedPrimary } from "../fork/managedEnvironment";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -23,9 +24,12 @@ import { hubOverviewAtom, isHubAtom } from "./hubClient";
 
 type AutoSettings = Pick<ClientSettings, "hubAutoEnabled" | "loadBalancingEnabled">;
 
-/** An app without a server of its own is never on a hub, and nothing asks for it. */
+/**
+ * An app without a server of its own is never on a hub, and nothing asks for it. Our desktop
+ * app always has one: the central server, also when the server on that computer is off.
+ */
 const onHubFrom = (answer: boolean | null) =>
-  isHostedStaticApp() || isLocalEnvironmentDisabled() ? false : answer;
+  isHostedStaticApp() || (isLocalEnvironmentDisabled() && !isBkManagedPrimary()) ? false : answer;
 
 /** Whether this app is served by a hub; null until the server said so. */
 export const useOnHub = () => onHubFrom(useAtomValue(isHubAtom));
@@ -84,7 +88,11 @@ export const machineGroupKey = (
       ])
     : deriveLogicalProjectKeyFromSettings(project, settings);
 
-/** Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest. */
+/**
+ * Auto's weights with the hub's view: zero keeps Auto away, running sessions lower the rest.
+ * A machine the hub does not know, such as the person's own computer, counts only when they
+ * gave it a weight: an idle laptop would win each time, and then sleep.
+ */
 export const hubWeights = (
   overview: HubOverview | null,
   environmentIds: ReadonlyArray<EnvironmentId>,
@@ -94,13 +102,28 @@ export const hubWeights = (
   const adjusted: Record<string, number> = { ...weights };
   for (const environmentId of environmentIds) {
     const runner = overview.runners.find((item) => item.environmentId === environmentId);
-    if (runner === undefined) continue;
+    if (runner === undefined) {
+      adjusted[environmentId] ??= 0;
+      continue;
+    }
     const cores = Math.max(1, runner.resources?.cpuCount ?? 1);
     adjusted[environmentId] = runner.takesSessions
       ? (weights[environmentId] ?? 50) / (1 + runner.activeSessions / cores)
       : 0;
   }
   return adjusted;
+};
+
+/** The person's own weights as Settings shows them: a machine the hub does not know starts at zero. */
+export const useShownWeights = (
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  weights: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> => {
+  const overview = useAtomValue(hubOverviewAtom);
+  if (overview === null) return weights;
+  const known = new Set(overview.runners.map((runner) => runner.environmentId));
+  const unknown = environmentIds.filter((environmentId) => !known.has(environmentId));
+  return { ...Object.fromEntries(unknown.map((environmentId) => [environmentId, 0])), ...weights };
 };
 
 /** The same at the moment of sending, for the machines that are compared then. */

@@ -36,7 +36,7 @@ const runner = (id: string, overrides: Partial<HubRunner>): HubRunner => ({
 });
 
 it("keeps Auto away from a switched-off runner and prefers the one with fewer sessions", () => {
-  const ids = ["off", "busy", "free", "other"].map((id) => EnvironmentId.make(id));
+  const ids = ["off", "busy", "free", "other", "laptop"].map((id) => EnvironmentId.make(id));
   const overview: HubOverview = {
     enabled: true,
     userId: null,
@@ -51,6 +51,7 @@ it("keeps Auto away from a switched-off runner and prefers the one with fewer se
   expect(weights["off"]).toBe(0);
   expect(weights["free"]).toBeGreaterThan(weights["busy"] ?? 0);
   expect(weights["other"]).toBe(20);
+  expect(weights["laptop"]).toBe(0);
 });
 
 it("does not send a draft with files to a runner that was switched off", async () => {

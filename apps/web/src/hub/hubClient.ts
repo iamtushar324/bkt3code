@@ -8,6 +8,7 @@ import {
   HubTranscript,
   type EnvironmentId,
   type HubMoveInput,
+  type HubPairInput,
   type HubRunnerUpdateInput,
   type HubSavedThread,
   type ThreadId,
@@ -104,8 +105,7 @@ export const readHubTranscript = (environmentId: EnvironmentId, threadId: Thread
 
 export const moveHubThread = (input: HubMoveInput) => call(post("move", input), decodeMove);
 
-export const pairHubRunner = (environmentId: EnvironmentId) =>
-  call(post("pair", { environmentId }), decodePair);
+export const pairHubRunner = (input: HubPairInput) => call(post("pair", input), decodePair);
 
 export const updateHubRunner = (input: HubRunnerUpdateInput) =>
   call(post("runner-settings", input), decodeDone);

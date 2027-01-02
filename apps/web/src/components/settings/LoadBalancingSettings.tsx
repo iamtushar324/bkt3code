@@ -6,7 +6,7 @@ import {
   useClientSettingsHydrated,
   updateClientSettings,
 } from "~/hooks/useSettings";
-import { isAutoEnabled, useOnHub } from "~/hub/hubAuto"; // T3-CUSTOM(expbkt3)
+import { isAutoEnabled, useOnHub, useShownWeights } from "~/hub/hubAuto"; // T3-CUSTOM(expbkt3)
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -61,6 +61,11 @@ export function LoadBalancingSettings({
     loadBalancingEnabled: isAutoEnabled(current, onHub), // T3-CUSTOM(expbkt3)
     loadBalancingWeights: current.loadBalancingWeights,
   }));
+  // T3-CUSTOM(expbkt3): a machine that is not in the hub starts at zero.
+  const shownWeights = useShownWeights(
+    environments.map((environment) => environment.environmentId),
+    settings.loadBalancingWeights,
+  );
   const settingsHydrated = useClientSettingsHydrated();
   const gt = useGT();
   const m = useMessages();
@@ -75,7 +80,7 @@ export function LoadBalancingSettings({
       title={title}
       summary={
         settings.loadBalancingEnabled
-          ? summarizeLoadPreferences(environments, settings.loadBalancingWeights, m)
+          ? summarizeLoadPreferences(environments, shownWeights, m) // T3-CUSTOM(expbkt3)
           : gt({ context: "load balancing is turned off" })`Off`
       }
       control={
@@ -107,9 +112,7 @@ export function LoadBalancingSettings({
         >
           <Select
             items={items}
-            value={loadPreferenceForWeight(
-              settings.loadBalancingWeights[environment.environmentId],
-            )}
+            value={loadPreferenceForWeight(shownWeights[environment.environmentId])} // T3-CUSTOM(expbkt3)
             disabled={!settingsHydrated || !settings.loadBalancingEnabled}
             onValueChange={(value) => {
               if (value === null) return;

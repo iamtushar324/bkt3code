@@ -37,7 +37,7 @@ import { HubRunner, type HubRunnerApi } from "./HubRunner.ts";
 import * as HubStore from "./HubStore.ts";
 import { hashToken, startHubSync } from "./HubSync.ts";
 import { importedThreadId } from "./movedThreads.ts";
-import { makeRemoteRunner } from "./RemoteRunner.ts";
+import { makeRemoteRunner, type RemoteRunner } from "./RemoteRunner.ts";
 
 /** Who asks. A null user is a local operator, who sees everything. */
 export interface HubActor {
@@ -71,6 +71,8 @@ export interface HubApi {
     client: {
       readonly sessionId: AuthSessionId;
       readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+      /** The client has no Clerk token of its own, so the hub names the person. */
+      readonly hubNamesPerson: boolean;
     },
   ) => Effect.Effect<HubPairResult, HubError>;
   readonly movedFor: (token: string) => Effect.Effect<ReadonlyArray<HubMovedThread>, HubError>;
@@ -93,6 +95,7 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
   /** The hub's own server. */
   readonly here: { readonly environmentId: EnvironmentId; readonly label: string };
   readonly requestPairing: PeerClientPairing.PeerClientPairing["Service"]["request"];
+  readonly signInAt: (environmentId: EnvironmentId) => RemoteRunner["signIn"];
 }) {
   const store = yield* HubStore.HubStore;
   const random = yield* SecureRandom.SecureRandom;
@@ -402,6 +405,21 @@ export const makeHub = Effect.fn("Hub.make")(function* (input: {
         yield* input.remote(environmentId).grant({ userId: actor.userId, repositoryKeys });
       }
     }
+    // The person comes from this request's own sign-in, never from what the client sent.
+    if (client.hubNamesPerson && actor.userId !== null && runner.status.identityRequired) {
+      const { credential, urls } = yield* input.signInAt(environmentId)({
+        userId: actor.userId,
+        scopes: client.scopes,
+      });
+      const httpBaseUrl = urls.find((url) => url.startsWith("https:")) ?? urls[0];
+      if (httpBaseUrl === undefined) {
+        return yield* new HubError({
+          reason: "unreachable",
+          message: `${runner.label} has no address.`,
+        });
+      }
+      return { environmentId, label: runner.label, httpBaseUrl, credential };
+    }
     const result = yield* input
       .requestPairing({ environmentId }, { sessionId: client.sessionId, scopes: client.scopes })
       .pipe(
@@ -479,6 +497,7 @@ export const layer = Layer.unwrap(
           remote,
           here: yield* environment.getDescriptor,
           requestPairing: pairing.request,
+          signInAt: (environmentId) => remote(environmentId).signIn,
         });
         yield* startHubSync({ hubUrl, remote, settleMoves: api.settleMoves });
         return { api };

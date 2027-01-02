@@ -52,6 +52,9 @@ Every push to `stage` or `bkmain` triggers `.github/workflows/bk-desktop-release
 
 **A push is currently the only way to trigger a build.** The workflow declares `workflow_dispatch`, but GitHub only offers that trigger for workflows present on the repository's **default branch** — and this fork's default branch is `main`, the pure upstream mirror, which by design never carries fork-owned workflows. So the "Run workflow" button will not appear. Push to `stage` or `bkmain` instead, or build locally (see [Manual builds](#manual-builds)).
 
+When the central server is a [hub](./hub.md), the app also connects to each of its runners. Nobody adds
+them by hand, and the bundled backend stays out of Auto unless the person gives it a preference.
+
 ### Connect a phone to the local server
 
 **Settings → BK Add-ons → Connect phone to local server** (managed desktop builds

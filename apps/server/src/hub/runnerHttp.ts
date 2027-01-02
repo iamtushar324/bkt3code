@@ -1,6 +1,8 @@
 // T3-CUSTOM(expbkt3): what a runner serves to the hub. Only a full-access link session that
 // an operator or an organization admin approved is admitted: it can already run agents here.
 import {
+  AuthMemberClientScopes,
+  clerkSubjectForUser,
   HUB_RUNNER_ROUTE,
   HubAdoptResult,
   HubChanges,
@@ -8,12 +10,15 @@ import {
   HubGrantInput,
   HubMovedThreads,
   HubRunnerStatus,
+  HubSignInInput,
+  HubSignInResult,
   HubThreadExport,
   ThreadId,
   UserId,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -48,6 +53,42 @@ export const mayActAsHub = Effect.fn("hub.mayActAsHub")(function* (
   if (client.userId === null || client.operator) return true;
   const directory = yield* ClerkDirectory;
   return yield* directory.isOrgAdmin(UserId.make(client.userId));
+});
+
+/** Long enough for the client to reach this runner and use it, and no longer. */
+const SIGN_IN_TTL = Duration.minutes(3);
+
+/**
+ * Signs in a person the hub names, for the desktop app, which has no Clerk token to show here.
+ * The hub's link can already run agents on this machine, so this gives it no new power. This
+ * server's own member list still decides who may come in.
+ */
+export const signInForHub = Effect.fn("hub.signInForHub")(function* (input: HubSignInInput) {
+  const refused = (message: string) => new HubError({ reason: "forbidden", message });
+  const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
+  const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
+  if (maxRuntimeMode !== undefined && maxRuntimeMode !== "full-access") {
+    return yield* refused("This runner's policy does not let a hub sign people in.");
+  }
+  const directory = yield* ClerkDirectory;
+  const members = yield* directory
+    .listOrgMembers()
+    .pipe(Effect.mapError(hubFailure("The runner could not read its member list.")));
+  if (!members.some((member) => member.id === input.userId)) {
+    return yield* refused("This person is not a member of the runner's organization.");
+  }
+  const scopes = AuthMemberClientScopes.filter((scope) => input.scopes.includes(scope));
+  if (scopes.length === 0) return yield* refused("The client holds no access to pass on.");
+  const auth = yield* EnvironmentAuth.EnvironmentAuth;
+  const issued = yield* auth
+    .createPairingLink({
+      scopes,
+      ttl: SIGN_IN_TTL,
+      subject: clerkSubjectForUser(input.userId),
+      label: "Desktop app · via the hub",
+    })
+    .pipe(Effect.mapError(hubFailure("The runner could not sign this person in.")));
+  return { credential: issued.credential };
 });
 
 const admitHub = Effect.gen(function* () {
@@ -142,6 +183,8 @@ const answerAdopt = answer(HubAdoptResult);
 const readMoved = body(HubMovedThreads);
 const readEnrollment = body(HubEnrollment);
 const readGrant = body(HubGrantInput);
+const readSignIn = body(HubSignInInput);
+const answerSignIn = answer(HubSignInResult);
 
 export const hubRunnerRouteLayer = Layer.mergeAll(
   route("GET", "status", () =>
@@ -209,6 +252,9 @@ export const hubRunnerRouteLayer = Layer.mergeAll(
       yield* runner.grant(yield* readGrant(request));
       return done;
     }),
+  ),
+  route("POST", "sign-in", (request) =>
+    readSignIn(request).pipe(Effect.flatMap(signInForHub), Effect.flatMap(answerSignIn)),
   ),
   route("POST", "enroll", (request) =>
     readEnrollment(request).pipe(Effect.flatMap(saveEnrollment), Effect.as(done)),

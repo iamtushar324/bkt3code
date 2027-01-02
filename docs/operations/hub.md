@@ -86,6 +86,14 @@ Environments → Load balancing**, or chooses a machine for one session.
 Auto compares the machines that have the same git repository. When a person turned off **Settings →
 General → Project grouping**, the projects must also have the same name on each machine.
 
+Auto uses only the machines of the hub. Another connected machine, such as the server that the desktop app
+starts on a person's own Mac, takes part only after that person gives it a preference there.
+
+The desktop app works the same way, but it has no Clerk sign-in to show to a runner. The hub knows the
+person from the app's own pairing and names that person to the runner. The runner accepts this only over
+the hub's link, and only for a member of its own organization. Pair the desktop app with a code that a
+signed-in person created: a code without a person cannot open a runner that asks people to sign in.
+
 To take a runner out of Auto, turn off its switch on the Hub page. To remove it, remove its link. It still
 asks the hub at each start which of its sessions moved.
 
