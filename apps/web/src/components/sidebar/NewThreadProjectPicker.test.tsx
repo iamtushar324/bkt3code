@@ -45,6 +45,7 @@ function optionsFor(projects: ReadonlyArray<Project>): readonly NewThreadProject
     activeProject: null,
     primaryEnvironmentId: localEnvironmentId,
     resolveEnvironmentLabel: (environmentId) => labels[environmentId] ?? null,
+    autoGroupKey: null,
   });
 }
 

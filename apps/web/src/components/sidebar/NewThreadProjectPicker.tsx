@@ -4,12 +4,19 @@
  * Nicknames are collapsed to one row each, so a project registered on several
  * machines no longer renders as a set of identical-looking rows. Which machine
  * to use is then asked separately, in {@link NewThreadHostPicker}, and only
- * when the chosen nickname really does resolve to more than one place.
+ * when the chosen nickname really does resolve to more than one place and Auto
+ * does not pick the machine.
  */
+import {
+  deriveLogicalProjectKeyFromSettings,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ChevronLeftIcon, ChevronRightIcon, FolderPlusIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
+import { useClientSettings } from "../../hooks/useSettings";
+import { isAutoEnabled, useOnHub } from "../../hub/hubAuto";
 import { cn } from "~/lib/utils";
 import type { Project } from "../../types";
 import type { ResolvedEnvironmentAppearance } from "../../state/environmentAppearance";
@@ -56,6 +63,10 @@ export function NewThreadProjectPicker({
   // Which nickname the host overlay is asking about; null while it is closed.
   const [hostChoiceKey, setHostChoiceKey] = useState<string | null>(null);
 
+  const onHub = useOnHub();
+  const isAutoOn = useClientSettings((settings) => isAutoEnabled(settings, onHub));
+  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
+
   const options = useMemo(
     () =>
       buildNewThreadProjectOptions({
@@ -63,8 +74,18 @@ export function NewThreadProjectPicker({
         activeProject,
         primaryEnvironmentId,
         resolveEnvironmentLabel,
+        autoGroupKey: isAutoOn
+          ? (project) => deriveLogicalProjectKeyFromSettings(project, groupingSettings)
+          : null,
       }),
-    [activeProject, primaryEnvironmentId, projects, resolveEnvironmentLabel],
+    [
+      activeProject,
+      groupingSettings,
+      isAutoOn,
+      primaryEnvironmentId,
+      projects,
+      resolveEnvironmentLabel,
+    ],
   );
   const hostChoiceOption = findNewThreadProjectOption(options, hostChoiceKey);
 
@@ -169,7 +190,7 @@ export function NewThreadProjectOptionList({
             </span>
           ) : (
             <span className="shrink-0 truncate text-muted-foreground text-xs">
-              {option.defaultHost.label}
+              {option.isAuto ? "Auto" : option.defaultHost.label}
             </span>
           )}
         </button>
